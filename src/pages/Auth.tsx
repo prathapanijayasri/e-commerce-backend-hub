@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/config";
 
 const Auth = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -16,8 +17,8 @@ const Auth = () => {
 
     try {
       const url = isLogin
-        ? "http://localhost:5001/api/auth/login"
-        : "http://localhost:5001/api/auth/register";
+        ? `${API_BASE_URL}/api/auth/login`
+        : `${API_BASE_URL}/api/auth/register`;
 
       const response = await fetch(url, {
         method: "POST",

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/config";
 
 interface Message {
     role: "user" | "assistant";
@@ -25,7 +26,7 @@ const ChatBot = () => {
         try {
             const token = localStorage.getItem("token");
 
-            const res = await fetch("http://localhost:5001/api/chat", {
+            const res = await fetch(`${API_BASE_URL}/api/chat`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useCart } from "@/context/CartContext";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { API_BASE_URL } from "@/config";
 
 const Checkout = () => {
   const { items, total, clearCart } = useCart();
@@ -32,7 +33,7 @@ const Checkout = () => {
 
     try {
       const response = await fetch(
-        "http://localhost:5001/api/orders",
+        `${API_BASE_URL}/api/orders`,
         {
           method: "POST",
           headers: {
