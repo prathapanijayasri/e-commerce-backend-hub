@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
+import { API_BASE_URL } from "@/config";
 
 const MyOrders = () => {
     const [orders, setOrders] = useState<any[]>([]);
@@ -20,7 +21,7 @@ const MyOrders = () => {
             }
 
             const response = await fetch(
-                "http://localhost:5001/api/orders/my-orders",
+                `${API_BASE_URL}/api/orders/my-orders`,
                 {
                     headers: {
                         Authorization: `Bearer ${token}`,

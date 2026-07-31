@@ -79,6 +79,7 @@ const VoiceOrder = () => {
         result += event.results[i][0].transcript;
       }
       setTranscript(result);
+      recognitionRef.current._lastTranscript = result;
     };
 
     recognition.onend = () => {
@@ -115,17 +116,6 @@ const VoiceOrder = () => {
     setLastOrders([]);
     setListening(true);
     recognition.start();
-
-    // Track final transcript
-    const origOnResult = recognition.onresult;
-    recognition.onresult = (event: any) => {
-      let result = "";
-      for (let i = 0; i < event.results.length; i++) {
-        result += event.results[i][0].transcript;
-      }
-      setTranscript(result);
-      recognitionRef.current._lastTranscript = result;
-    };
   }, [addItem]);
 
   const stopListening = useCallback(() => {
