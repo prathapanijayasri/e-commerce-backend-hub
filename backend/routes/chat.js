@@ -17,7 +17,7 @@ router.post("/", async (req, res) => {
         const { messages } = req.body;
 
         const model = genAI.getGenerativeModel({
-            model: "gemini-2.0-flash",
+            model: "gemini-3.5-flash",
             systemInstruction: `You are the friendly barista assistant for "Sip and Soothe" coffee shop.
       Here is the menu (JSON): ${JSON.stringify(MENU)}
       Based on how the user is feeling, recommend ONE drink from this menu.
