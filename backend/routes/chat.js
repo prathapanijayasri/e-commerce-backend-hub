@@ -3,8 +3,6 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 
 const router = express.Router();
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY);
-
 const MENU = [
     { id: "espresso",    name: "Espresso",         price: 250, caffeine: "high",   temperature: "hot",  flavor: ["strong", "bold", "concentrated"] },
     { id: "cappuccino", name: "Cappuccino",        price: 350, caffeine: "medium", temperature: "hot",  flavor: ["creamy", "frothy", "balanced"] },
@@ -22,6 +20,12 @@ const MENU = [
 
 router.post("/", async (req, res) => {
     try {
+        const apiKey = process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY;
+        if (!apiKey) {
+            return res.status(500).json({ message: "GEMINI_API_KEY is missing in Vercel environment variables." });
+        }
+
+        const genAI = new GoogleGenerativeAI(apiKey);
         const { messages } = req.body;
 
         const model = genAI.getGenerativeModel({

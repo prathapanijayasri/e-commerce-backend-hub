@@ -41,7 +41,13 @@ const ChatBot = () => {
                 body: JSON.stringify({ messages: [...messages, userMessage] }),
             });
 
-            const data = await res.json();
+            const text = await res.text();
+            let data: any = {};
+            try {
+                data = JSON.parse(text);
+            } catch {
+                throw new Error(res.ok ? "Invalid response from server" : `Server Error (${res.status}): Please check backend configuration/logs`);
+            }
 
             if (!res.ok) {
                 throw new Error(data.message || "Something went wrong");
