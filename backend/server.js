@@ -10,7 +10,15 @@ const chatRoutes = require("./routes/chat");   // 👈 1. add this line
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors({
+    origin: [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "https://e-commerce-backend-hub.vercel.app",
+        /\.vercel\.app$/,
+    ],
+    credentials: true,
+}));
 app.use(express.json());
 app.use("/api/orders", orderRoutes);
 app.use("/api/auth", authRoutes);

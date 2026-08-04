@@ -6,10 +6,18 @@ const router = express.Router();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY);
 
 const MENU = [
-    { id: "1", name: "Honey Oat Latte", caffeine: "low", temperature: "warm", flavor: ["sweet", "comforting"] },
-    { id: "2", name: "Double Espresso", caffeine: "high", temperature: "hot", flavor: ["strong", "bold"] },
-    { id: "3", name: "Iced Caramel Macchiato", caffeine: "medium", temperature: "iced", flavor: ["sweet", "refreshing"] },
-    { id: "4", name: "Chamomile Latte", caffeine: "low", temperature: "warm", flavor: ["calming", "floral"] },
+    { id: "espresso",    name: "Espresso",         price: 250, caffeine: "high",   temperature: "hot",  flavor: ["strong", "bold", "concentrated"] },
+    { id: "cappuccino", name: "Cappuccino",        price: 350, caffeine: "medium", temperature: "hot",  flavor: ["creamy", "frothy", "balanced"] },
+    { id: "latte",      name: "Latte",             price: 350, caffeine: "medium", temperature: "hot",  flavor: ["smooth", "milky", "mild"] },
+    { id: "mocha",      name: "Mocha",             price: 400, caffeine: "medium", temperature: "hot",  flavor: ["chocolatey", "sweet", "indulgent"] },
+    { id: "americano",  name: "Americano",         price: 300, caffeine: "high",   temperature: "hot",  flavor: ["bold", "smooth", "strong"] },
+    { id: "macchiato",  name: "Macchiato",         price: 325, caffeine: "high",   temperature: "hot",  flavor: ["intense", "bold", "strong"] },
+    { id: "cortado",    name: "Cortado",           price: 325, caffeine: "medium", temperature: "hot",  flavor: ["balanced", "smooth", "mild"] },
+    { id: "flat-white", name: "Flat White",        price: 375, caffeine: "high",   temperature: "hot",  flavor: ["strong", "velvety", "smooth"] },
+    { id: "drip",       name: "Drip Coffee",       price: 200, caffeine: "medium", temperature: "hot",  flavor: ["classic", "simple", "light"] },
+    { id: "cold-brew",  name: "Cold Brew",         price: 425, caffeine: "high",   temperature: "iced", flavor: ["smooth", "refreshing", "strong"] },
+    { id: "matcha",     name: "Iced Matcha Latte", price: 450, caffeine: "low",    temperature: "iced", flavor: ["earthy", "refreshing", "calming"] },
+    { id: "chai",       name: "Chai Latte",        price: 350, caffeine: "low",    temperature: "hot",  flavor: ["spiced", "comforting", "warm"] },
 ];
 
 router.post("/", async (req, res) => {
