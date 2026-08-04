@@ -1,24 +1,26 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "@/config";
 
 const MyOrders = () => {
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const navigate = useNavigate();
 
     useEffect(() => {
+        const token = localStorage.getItem("token");
+        if (!token) {
+            toast.error("Please login first");
+            navigate("/auth");
+            return;
+        }
         fetchOrders();
-    }, []);
+    }, [navigate]);
 
     const fetchOrders = async () => {
         try {
             const token = localStorage.getItem("token");
-
-            if (!token) {
-                toast.error("Please login first");
-                return;
-            }
 
             const response = await fetch(
                 `${API_BASE_URL}/api/orders/my-orders`,

@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { ShoppingCart, Menu, X, User } from "lucide-react";
+import { ShoppingCart, Menu, X, User, LogOut } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 const Navbar = () => {
   const { itemCount } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navigate = useNavigate();
+  const isLoggedIn = !!localStorage.getItem("token");
 
   const navLinks = [
     { label: "Home", href: "#home", icon: "🏠" },
@@ -17,6 +20,13 @@ const Navbar = () => {
   const scrollTo = (id: string) => {
     const el = document.querySelector(id);
     el?.scrollIntoView({ behavior: "smooth" });
+    setMobileOpen(false);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    toast.success("Logged out successfully");
+    navigate("/auth");
     setMobileOpen(false);
   };
 
@@ -64,33 +74,44 @@ const Navbar = () => {
             </li>
           ))}
 
-          {/* My Orders */}
-          <li>
-            <Link
-              to="/my-orders"
-              className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
-            >
-              📦 My Orders
-            </Link>
-          </li>
+          {/* My Orders — only when logged in */}
+          {isLoggedIn && (
+            <li>
+              <Link
+                to="/my-orders"
+                className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+              >
+                📦 My Orders
+              </Link>
+            </li>
+          )}
         </ul>
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Link
-            to="/auth"
-            className="hidden md:flex items-center gap-2 border border-gold text-gold px-4 py-2 rounded-full text-sm font-medium hover:bg-gold hover:text-primary-foreground transition-all duration-300"
-          >
-            <User size={16} />
-            Login
-          </Link>
+          {isLoggedIn ? (
+            <button
+              onClick={handleLogout}
+              className="hidden md:flex items-center gap-2 border border-gold text-gold px-4 py-2 rounded-full text-sm font-medium hover:bg-gold hover:text-primary-foreground transition-all duration-300"
+            >
+              <LogOut size={16} />
+              Logout
+            </button>
+          ) : (
+            <Link
+              to="/auth"
+              className="hidden md:flex items-center gap-2 border border-gold text-gold px-4 py-2 rounded-full text-sm font-medium hover:bg-gold hover:text-primary-foreground transition-all duration-300"
+            >
+              <User size={16} />
+              Login
+            </Link>
+          )}
 
           <button
             onClick={() => scrollTo("#cart")}
             className="relative w-11 h-11 rounded-full border-2 border-gold bg-gold/20 flex items-center justify-center text-cream hover:bg-gold hover:text-primary-foreground transition-all duration-300"
           >
             <ShoppingCart size={18} />
-
             {itemCount > 0 && (
               <span className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-destructive-foreground rounded-full text-xs font-bold flex items-center justify-center">
                 {itemCount}
@@ -125,21 +146,32 @@ const Navbar = () => {
             </a>
           ))}
 
-          <Link
-            to="/my-orders"
-            className="block px-4 py-3 rounded-xl text-cream hover:bg-gold/15 transition-colors text-lg"
-            onClick={() => setMobileOpen(false)}
-          >
-            📦 My Orders
-          </Link>
+          {isLoggedIn && (
+            <Link
+              to="/my-orders"
+              className="block px-4 py-3 rounded-xl text-cream hover:bg-gold/15 transition-colors text-lg"
+              onClick={() => setMobileOpen(false)}
+            >
+              📦 My Orders
+            </Link>
+          )}
 
-          <Link
-            to="/auth"
-            className="block px-4 py-3 rounded-xl text-gold border border-gold text-center mt-4"
-            onClick={() => setMobileOpen(false)}
-          >
-            Login / Sign Up
-          </Link>
+          {isLoggedIn ? (
+            <button
+              onClick={handleLogout}
+              className="w-full px-4 py-3 rounded-xl text-gold border border-gold text-center mt-4 flex items-center justify-center gap-2"
+            >
+              <LogOut size={16} /> Logout
+            </button>
+          ) : (
+            <Link
+              to="/auth"
+              className="block px-4 py-3 rounded-xl text-gold border border-gold text-center mt-4"
+              onClick={() => setMobileOpen(false)}
+            >
+              Login / Sign Up
+            </Link>
+          )}
         </div>
       )}
     </nav>

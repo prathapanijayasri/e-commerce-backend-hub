@@ -28,7 +28,6 @@ const Checkout = () => {
 
   const handlePlaceOrder = async () => {
     if (!user || items.length === 0) return;
-    console.log("ORDER ITEMS:", items);
     setPlacing(true);
 
     try {
