@@ -1,67 +1,260 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { API_BASE_URL } from "@/config";
-import { X, Send, Coffee } from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { Product } from "@/types/product";
+import { X, Send, Coffee, ShoppingCart, RotateCcw, Check } from "lucide-react";
+
+interface AgentAction {
+    type: "VIEW_CART" | "REVIEW_CHECKOUT" | "VIEW_ORDERS" | "LOGIN_REQUIRED" | "ADD_TO_CART" | "CONFIRM_ACTION";
+    productCode?: string;
+    confirmationId?: string;
+    label?: string;
+}
+
+interface ToolExecutionBadge {
+    tool: string;
+    status: string;
+    label?: string;
+}
+
+interface PendingConfirmation {
+    confirmationId: string;
+    toolName: string;
+    summary: string;
+}
+
+interface AgentApiResponse {
+    success?: boolean;
+    reply?: string;
+    message?: string;
+    products?: Product[];
+    cartUpdated?: boolean;
+    actions?: AgentAction[];
+    toolExecutions?: ToolExecutionBadge[];
+    requiresConfirmation?: boolean;
+    confirmation?: PendingConfirmation | null;
+    code?: string;
+}
 
 interface Message {
     role: "user" | "assistant";
     content: string;
+    products?: Product[];
+    actions?: AgentAction[];
+    toolExecutions?: ToolExecutionBadge[];
+    confirmation?: PendingConfirmation | null;
+    isError?: boolean;
+    retryPrompt?: string;
 }
+
+const INITIAL_MESSAGE: Message = {
+    role: "assistant",
+    content: "Hey! ☕ I'm Sip & Soothe's AI Barista. Ask for a recommendation, check our menu, manage your cart, or prepare demo checkout!",
+};
+
+const SUGGESTED_PROMPTS = [
+    "Recommend something under 300 rupees.",
+    "I want a hot coffee.",
+    "Add two espressos to my cart.",
+    "Show my cart.",
+    "Prepare my checkout.",
+];
 
 const ChatBot = () => {
     const [isOpen, setIsOpen] = useState(false);
-    const [messages, setMessages] = useState<Message[]>([
-        { role: "assistant", content: "Hey! ☕ How are you feeling today? Tell me your mood and I'll suggest the perfect drink!" },
-    ]);
+    const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
+    const [activeToken, setActiveToken] = useState<string | null>(() =>
+        typeof window !== "undefined" ? localStorage.getItem("token") : null
+    );
+    const [consumedConfirmations, setConsumedConfirmations] = useState<Record<string, boolean>>({});
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const { addItem, refreshCart } = useCart();
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages, loading]);
 
-    const sendMessage = async () => {
-        if (!input.trim() || loading) return;
+    // Clear private conversation context if auth token changes (logout / account switch)
+    useEffect(() => {
+        const interval = setInterval(() => {
+            const current = localStorage.getItem("token");
+            if (current !== activeToken) {
+                setActiveToken(current);
+                setMessages([INITIAL_MESSAGE]);
+                setConsumedConfirmations({});
+            }
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [activeToken]);
 
-        const userMessage: Message = { role: "user", content: input };
-        setMessages((prev) => [...prev, userMessage]);
-        setInput("");
+    const handleAgentResponse = useCallback(
+        async (data: AgentApiResponse, fallbackRetry?: string) => {
+            if (data.cartUpdated) {
+                await refreshCart();
+                void queryClient.invalidateQueries({ queryKey: ["products"] });
+            }
+
+            const replyText = data.message || data.reply || "How can I help you today?";
+            setMessages((prev) => [
+                ...prev,
+                {
+                    role: "assistant",
+                    content: replyText,
+                    products: Array.isArray(data.products) ? data.products : undefined,
+                    actions: Array.isArray(data.actions) ? data.actions : undefined,
+                    toolExecutions: Array.isArray(data.toolExecutions) ? data.toolExecutions : undefined,
+                    confirmation: data.requiresConfirmation ? data.confirmation : null,
+                    isError: data.success === false,
+                    retryPrompt: data.success === false ? fallbackRetry : undefined,
+                },
+            ]);
+        },
+        [queryClient, refreshCart]
+    );
+
+    const sendMessage = async (overrideText?: string) => {
+        const textToSend = (overrideText ?? input).trim();
+        if (!textToSend || loading) return;
+
+        const userMessage: Message = { role: "user", content: textToSend };
+        const outgoingHistory = [...messages, userMessage]
+            .slice(-12)
+            .map(({ role, content }) => ({ role, content }));
+
+        if (!overrideText) {
+            setMessages((prev) => [...prev, userMessage]);
+            setInput("");
+        }
         setLoading(true);
 
         try {
             const token = localStorage.getItem("token");
-
             const res = await fetch(`${API_BASE_URL}/api/chat`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                     ...(token && { Authorization: `Bearer ${token}` }),
                 },
-                body: JSON.stringify({ messages: [...messages, userMessage] }),
+                body: JSON.stringify({ messages: outgoingHistory }),
             });
 
             const text = await res.text();
-            let data: any = {};
+            let data: AgentApiResponse = {};
             try {
-                data = JSON.parse(text);
+                data = JSON.parse(text) as AgentApiResponse;
             } catch {
-                throw new Error(res.ok ? "Invalid response from server" : `Server Error (${res.status}): Please check backend configuration/logs`);
+                throw new Error(res.ok ? "Invalid response from server" : `Server Error (${res.status})`);
+            }
+
+            if (res.status === 401) {
+                localStorage.removeItem("token");
+                toast.error("Session expired. Please log in again.");
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        role: "assistant",
+                        content: "Your session expired. Please log in again to access your cart or orders.",
+                        actions: [{ type: "LOGIN_REQUIRED" }],
+                        isError: true,
+                    },
+                ]);
+                return;
             }
 
             if (!res.ok) {
-                throw new Error(data.message || "Something went wrong");
+                throw new Error(data.message || data.reply || "Something went wrong");
             }
 
-            setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
-        } catch (err: any) {
-            toast.error(err.message || "Chat failed, try again!");
+            await handleAgentResponse(data, textToSend);
+        } catch (err: unknown) {
+            const errorMessage = err instanceof Error ? err.message : "Chat failed, try again!";
+            toast.error(errorMessage);
             setMessages((prev) => [
                 ...prev,
-                { role: "assistant", content: "Sorry, I'm having a little trouble. Please try again in a moment! ☕" },
+                {
+                    role: "assistant",
+                    content: "Sorry, I'm having a little trouble. Please try again in a moment! ☕",
+                    isError: true,
+                    retryPrompt: textToSend,
+                },
             ]);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleConfirmAction = async (confirmationId: string) => {
+        if (consumedConfirmations[confirmationId]) return;
+        const token = localStorage.getItem("token");
+        if (!token) {
+            navigate("/auth");
+            return;
+        }
+        setConsumedConfirmations((prev) => ({ ...prev, [confirmationId]: true }));
+        setLoading(true);
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/chat/confirm`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({ confirmationId }),
+            });
+            const data = (await res.json()) as AgentApiResponse;
+            if (!res.ok) {
+                throw new Error(data.message || "Confirmation failed");
+            }
+            await handleAgentResponse(data);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Unable to confirm action");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleActionClick = (action: AgentAction) => {
+        if (action.type === "VIEW_CART") {
+            setIsOpen(false);
+            navigate("/");
+            setTimeout(() => {
+                document.querySelector("#cart")?.scrollIntoView({ behavior: "smooth" });
+            }, 100);
+        } else if (action.type === "REVIEW_CHECKOUT") {
+            setIsOpen(false);
+            navigate("/checkout");
+        } else if (action.type === "VIEW_ORDERS") {
+            setIsOpen(false);
+            navigate("/my-orders");
+        } else if (action.type === "LOGIN_REQUIRED") {
+            setIsOpen(false);
+            navigate("/auth");
+        } else if (action.type === "CONFIRM_ACTION" && action.confirmationId) {
+            void handleConfirmAction(action.confirmationId);
+        }
+    };
+
+    const getActionLabel = (action: AgentAction) => {
+        switch (action.type) {
+            case "VIEW_CART":
+                return "View Cart";
+            case "REVIEW_CHECKOUT":
+                return "Review Checkout";
+            case "VIEW_ORDERS":
+                return "My Orders";
+            case "LOGIN_REQUIRED":
+                return "Log In";
+            case "CONFIRM_ACTION":
+                return action.label ? `Confirm: ${action.label}` : "Confirm";
+            default:
+                return "Continue";
         }
     };
 
@@ -70,21 +263,26 @@ const ChatBot = () => {
             {/* Chat Window */}
             {isOpen && (
                 <div
-                    className="w-80 sm:w-96 rounded-2xl overflow-hidden shadow-2xl gold-border flex flex-col"
-                    style={{ height: 460, background: "var(--card, #1a1208)" }}
+                    className="w-[calc(100vw-2rem)] sm:w-96 rounded-2xl overflow-hidden shadow-2xl gold-border flex flex-col"
+                    style={{ height: 520, background: "var(--card, #1a1208)" }}
+                    role="dialog"
+                    aria-label="Sip & Soothe AI Barista"
                 >
                     {/* Header */}
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-gold/30"
-                        style={{ background: "linear-gradient(135deg, #6f4e37, #3d1f0a)" }}>
+                    <div
+                        className="flex items-center justify-between px-4 py-3 border-b border-gold/30"
+                        style={{ background: "linear-gradient(135deg, #6f4e37, #3d1f0a)" }}
+                    >
                         <div className="flex items-center gap-2">
                             <span className="text-2xl">☕</span>
                             <div>
                                 <p className="text-cream font-serif font-semibold text-sm leading-none">Sip & Soothe</p>
-                                <p className="text-gold text-xs mt-0.5">Barista Assistant</p>
+                                <p className="text-gold text-xs mt-0.5">Agentic AI Barista</p>
                             </div>
                         </div>
                         <button
                             onClick={() => setIsOpen(false)}
+                            aria-label="Close coffee assistant"
                             className="w-7 h-7 rounded-full bg-gold/20 flex items-center justify-center text-cream hover:bg-gold/40 transition-colors"
                         >
                             <X size={14} />
@@ -94,26 +292,118 @@ const ChatBot = () => {
                     {/* Messages */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-3">
                         {messages.map((m, i) => (
-                            <div
-                                key={i}
-                                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-                            >
-                                {m.role === "assistant" && (
-                                    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-gold to-gold/60 flex items-center justify-center text-sm mr-2 flex-shrink-0 mt-1">
-                                        ☕
+                            <div key={i} className="space-y-2">
+                                <div className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                                    {m.role === "assistant" && (
+                                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-gold to-gold/60 flex items-center justify-center text-sm mr-2 flex-shrink-0 mt-1">
+                                            ☕
+                                        </div>
+                                    )}
+                                    <div
+                                        className={`px-3 py-2 rounded-2xl text-sm max-w-[82%] leading-relaxed whitespace-pre-wrap ${
+                                            m.role === "user"
+                                                ? "bg-gradient-to-r from-gold to-gold/80 text-primary-foreground rounded-br-sm"
+                                                : "bg-secondary text-cream rounded-bl-sm"
+                                        }`}
+                                    >
+                                        {m.content}
+                                    </div>
+                                </div>
+
+                                {/* Concise execution badges */}
+                                {m.toolExecutions && m.toolExecutions.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 ml-9">
+                                        {m.toolExecutions.map((te, idx) => (
+                                            <span
+                                                key={idx}
+                                                className="text-[10px] px-2 py-0.5 rounded-full bg-gold/10 text-gold border border-gold/20"
+                                            >
+                                                {te.label || te.tool}: {te.status}
+                                            </span>
+                                        ))}
                                     </div>
                                 )}
-                                <span
-                                    className={`px-3 py-2 rounded-2xl text-sm max-w-[75%] leading-relaxed ${
-                                        m.role === "user"
-                                            ? "bg-gradient-to-r from-gold to-gold/80 text-primary-foreground rounded-br-sm"
-                                            : "bg-secondary text-cream rounded-bl-sm"
-                                    }`}
-                                >
-                                    {m.content}
-                                </span>
+
+                                {/* Structured product recommendation cards */}
+                                {m.products && m.products.length > 0 && (
+                                    <div className="ml-9 space-y-2">
+                                        {m.products.slice(0, 4).map((p) => (
+                                            <div
+                                                key={p.id}
+                                                className="flex items-center gap-2.5 p-2 rounded-xl bg-secondary/80 border border-gold/20"
+                                            >
+                                                <img
+                                                    src={p.image}
+                                                    alt={p.name}
+                                                    className="w-11 h-11 rounded-lg object-cover flex-shrink-0"
+                                                />
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="text-cream text-xs font-semibold truncate">{p.name}</p>
+                                                    <p className="text-gold text-xs font-medium">₹{p.price}</p>
+                                                </div>
+                                                <button
+                                                    onClick={() => {
+                                                        addItem(p, 1);
+                                                        toast.success(`${p.name} added to cart`);
+                                                    }}
+                                                    disabled={p.demoStock === 0 || p.isAvailable === false}
+                                                    aria-label={`Add ${p.name} to cart`}
+                                                    className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-gold text-primary-foreground hover:opacity-90 disabled:opacity-40 flex items-center gap-1"
+                                                >
+                                                    <ShoppingCart size={11} /> Add
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Action / Confirmation buttons */}
+                                {((m.actions && m.actions.length > 0) || m.retryPrompt) && (
+                                    <div className="flex flex-wrap gap-1.5 ml-9">
+                                        {m.actions?.map((action, idx) => {
+                                            const isConsumedConfirm =
+                                                action.type === "CONFIRM_ACTION" &&
+                                                Boolean(action.confirmationId && consumedConfirmations[action.confirmationId]);
+                                            return (
+                                                <button
+                                                    key={idx}
+                                                    disabled={isConsumedConfirm || loading}
+                                                    onClick={() => handleActionClick(action)}
+                                                    className="px-2.5 py-1 rounded-full text-xs font-medium border border-gold/40 text-gold hover:bg-gold hover:text-primary-foreground transition-colors flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                >
+                                                    {action.type === "CONFIRM_ACTION" && <Check size={12} />}
+                                                    {isConsumedConfirm ? "Confirmed" : getActionLabel(action)}
+                                                </button>
+                                            );
+                                        })}
+                                        {m.retryPrompt && (
+                                            <button
+                                                onClick={() => void sendMessage(m.retryPrompt)}
+                                                disabled={loading}
+                                                className="px-2.5 py-1 rounded-full text-xs font-medium border border-destructive/50 text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-1"
+                                            >
+                                                <RotateCcw size={12} /> Retry
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         ))}
+
+                        {/* Suggested prompts on fresh conversation */}
+                        {messages.length === 1 && !loading && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {SUGGESTED_PROMPTS.map((prompt) => (
+                                    <button
+                                        key={prompt}
+                                        onClick={() => void sendMessage(prompt)}
+                                        className="text-[11px] px-2.5 py-1 rounded-full bg-gold/10 text-gold border border-gold/25 hover:bg-gold/20 transition-colors text-left"
+                                    >
+                                        {prompt}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
                         {/* Typing indicator */}
                         {loading && (
@@ -136,14 +426,16 @@ const ChatBot = () => {
                         <input
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                            placeholder="How are you feeling today?"
+                            onKeyDown={(e) => e.key === "Enter" && void sendMessage()}
+                            placeholder="Ask for a drink or manage your cart..."
                             disabled={loading}
+                            aria-label="Message AI Barista"
                             className="flex-1 bg-secondary text-cream placeholder:text-muted-foreground text-sm px-3 py-2 rounded-full border border-gold/20 outline-none focus:border-gold/50 transition-colors disabled:opacity-50"
                         />
                         <button
-                            onClick={sendMessage}
+                            onClick={() => void sendMessage()}
                             disabled={loading || !input.trim()}
+                            aria-label="Send message"
                             className="w-9 h-9 rounded-full bg-gradient-to-r from-gold to-gold/80 flex items-center justify-center text-primary-foreground hover:scale-105 transition-transform disabled:opacity-40 disabled:scale-100 flex-shrink-0"
                         >
                             <Send size={15} />

@@ -1,66 +1,112 @@
 const express = require("express");
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { z } = require("zod");
 
-const router = express.Router();
+const { optionalAuth, verifyToken } = require("../middleware/auth");
+const { validateBody } = require("../middleware/validate");
+const { runBaristaAgent, executeConfirmedAction } = require("../ai/baristaAgent");
+const { createRequestId } = require("../ai/agentState");
 
-const MENU = [
-    { id: "espresso",    name: "Espresso",         price: 250, caffeine: "high",   temperature: "hot",  flavor: ["strong", "bold", "concentrated"] },
-    { id: "cappuccino", name: "Cappuccino",        price: 350, caffeine: "medium", temperature: "hot",  flavor: ["creamy", "frothy", "balanced"] },
-    { id: "latte",      name: "Latte",             price: 350, caffeine: "medium", temperature: "hot",  flavor: ["smooth", "milky", "mild"] },
-    { id: "mocha",      name: "Mocha",             price: 400, caffeine: "medium", temperature: "hot",  flavor: ["chocolatey", "sweet", "indulgent"] },
-    { id: "americano",  name: "Americano",         price: 300, caffeine: "high",   temperature: "hot",  flavor: ["bold", "smooth", "strong"] },
-    { id: "macchiato",  name: "Macchiato",         price: 325, caffeine: "high",   temperature: "hot",  flavor: ["intense", "bold", "strong"] },
-    { id: "cortado",    name: "Cortado",           price: 325, caffeine: "medium", temperature: "hot",  flavor: ["balanced", "smooth", "mild"] },
-    { id: "flat-white", name: "Flat White",        price: 375, caffeine: "high",   temperature: "hot",  flavor: ["strong", "velvety", "smooth"] },
-    { id: "drip",       name: "Drip Coffee",       price: 200, caffeine: "medium", temperature: "hot",  flavor: ["classic", "simple", "light"] },
-    { id: "cold-brew",  name: "Cold Brew",         price: 425, caffeine: "high",   temperature: "iced", flavor: ["smooth", "refreshing", "strong"] },
-    { id: "matcha",     name: "Iced Matcha Latte", price: 450, caffeine: "low",    temperature: "iced", flavor: ["earthy", "refreshing", "calming"] },
-    { id: "chai",       name: "Chai Latte",        price: 350, caffeine: "low",    temperature: "hot",  flavor: ["spiced", "comforting", "warm"] },
-];
+function createChatRoutes({
+    chatLimiter,
+    aiClient,
+    getMenuFn,
+    timeoutMs = 15000,
+    maxHistoryMessages = 12,
+    maxMessageLength = 500,
+    maxIterations,
+    maxToolCalls,
+    logLevel,
+} = {}) {
+    const router = express.Router();
+    const limiterMiddleware = chatLimiter ? [chatLimiter] : [];
 
-router.post("/", async (req, res) => {
-    try {
-        const apiKey = process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY;
-        if (!apiKey) {
-            return res.status(500).json({ message: "GEMINI_API_KEY is missing in Vercel environment variables." });
+    const chatSchema = z.object({
+        messages: z
+            .array(
+                z.object({
+                    role: z.enum(["user", "assistant"], {
+                        errorMap: () => ({ message: "Message role must be 'user' or 'assistant'." }),
+                    }),
+                    content: z
+                        .string({ required_error: "Message content is required." })
+                        .trim()
+                        .min(1, "Message content cannot be empty.")
+                        .max(maxMessageLength, `Message cannot exceed ${maxMessageLength} characters.`),
+                })
+            )
+            .min(1, "Messages array cannot be empty.")
+            .max(maxHistoryMessages, `Conversation history cannot exceed ${maxHistoryMessages} messages.`),
+    });
+
+    const confirmSchema = z.object({
+        confirmationId: z.string().trim().min(4).max(64),
+    });
+
+    // POST /api/chat — Agentic AI Barista with Gemini Function Calling
+    router.post("/", ...limiterMiddleware, optionalAuth, validateBody(chatSchema), async (req, res) => {
+        const requestId =
+            req.header("Idempotency-Key")?.trim() ||
+            req.header("X-Request-Id")?.trim() ||
+            createRequestId();
+
+        // Preserve graceful menu check when a test explicitly injects getMenuFn
+        if (typeof getMenuFn === "function") {
+            try {
+                const injectedMenu = await getMenuFn(20);
+                if (!Array.isArray(injectedMenu) || injectedMenu.length === 0) {
+                    return res.status(503).json({
+                        success: false,
+                        message: "No drinks are currently available to recommend. Please check back shortly.",
+                        code: "MENU_EMPTY",
+                    });
+                }
+            } catch (dbErr) {
+                console.error("[CHAT] Failed to load menu from database:", dbErr.message);
+                return res.status(503).json({
+                    success: false,
+                    message: "Unable to load our current menu right now. Please try again in a moment.",
+                    code: "MENU_UNAVAILABLE",
+                });
+            }
         }
 
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const { messages } = req.body;
+        const configOverrides = {
+            modelTimeoutMs: timeoutMs,
+            maxHistoryMessages,
+            maxMessageLength,
+            ...(maxIterations ? { maxIterations } : {}),
+            ...(maxToolCalls ? { maxToolCalls } : {}),
+            ...(logLevel ? { logLevel } : {}),
+        };
 
-        const model = genAI.getGenerativeModel({
-            model: "gemini-3.5-flash",
-            systemInstruction: `You are the friendly barista assistant for "Sip and Soothe" coffee shop.
-      Here is the menu (JSON): ${JSON.stringify(MENU)}
-      Based on how the user is feeling, recommend ONE drink from this menu.
-      Be warm, brief, and conversational. Mention the drink name clearly.`,
+        const outcome = await runBaristaAgent({
+            messages: req.body.messages,
+            user: req.user || null,
+            requestId,
+            aiClient,
+            configOverrides,
         });
 
-        // Gemini expects a history that starts with a 'user' message
-        const firstUserIndex = messages.findIndex((m) => m.role === "user");
-        let history = [];
-        let lastMessage = "";
+        return res.status(outcome.statusCode).json(outcome.body);
+    });
 
-        if (firstUserIndex !== -1) {
-            const chatMessages = messages.slice(firstUserIndex);
-            history = chatMessages.slice(0, -1).map((m) => ({
-                role: m.role === "assistant" ? "model" : "user",
-                parts: [{ text: m.content }],
-            }));
-            lastMessage = chatMessages[chatMessages.length - 1].content;
-        } else {
-            lastMessage = messages[messages.length - 1].content;
-        }
+    // POST /api/chat/confirm — Execute a single-use server-side pending confirmation
+    router.post("/confirm", ...limiterMiddleware, verifyToken, validateBody(confirmSchema), async (req, res) => {
+        const requestId =
+            req.header("Idempotency-Key")?.trim() ||
+            req.header("X-Request-Id")?.trim() ||
+            createRequestId();
+        const outcome = await executeConfirmedAction({
+            confirmationId: req.body.confirmationId,
+            user: req.user,
+            requestId,
+            configOverrides: logLevel ? { logLevel } : {},
+        });
 
-        const chat = model.startChat({ history });
-        const result = await chat.sendMessage(lastMessage);
-        const reply = result.response.text();
+        return res.status(outcome.statusCode).json(outcome.body);
+    });
 
-        res.json({ reply });
-    } catch (err) {
-        console.error("Chat error:", err);
-        res.status(500).json({ message: "Sorry, I'm having trouble right now. Try again in a bit!" });
-    }
-});
+    return router;
+}
 
-module.exports = router;
+module.exports = createChatRoutes;

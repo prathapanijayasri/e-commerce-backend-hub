@@ -1,27 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "@/config";
 
+interface OrderItemRecord {
+    id?: string;
+    name: string;
+    quantity: number;
+    price: number;
+}
+
+interface OrderRecord {
+    _id: string;
+    items: OrderItemRecord[];
+    total: number;
+    paymentStatus?: "demo_unpaid" | "pending" | "paid" | "failed";
+    createdAt: string;
+}
+
 const MyOrders = () => {
-    const [orders, setOrders] = useState<any[]>([]);
+    const [orders, setOrders] = useState<OrderRecord[]>([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
-    useEffect(() => {
-        const token = localStorage.getItem("token");
-        if (!token) {
-            toast.error("Please login first");
-            navigate("/auth");
-            return;
-        }
-        fetchOrders();
-    }, [navigate]);
-
-    const fetchOrders = async () => {
+    const fetchOrders = useCallback(async (token: string) => {
         try {
-            const token = localStorage.getItem("token");
-
             const response = await fetch(
                 `${API_BASE_URL}/api/orders/my-orders`,
                 {
@@ -31,19 +34,37 @@ const MyOrders = () => {
                 }
             );
 
-            const data = await response.json();
+            const data = (await response.json()) as OrderRecord[] | { message?: string };
 
-            if (!response.ok) {
-                throw new Error(data.message);
+            if (response.status === 401) {
+                localStorage.removeItem("token");
+                toast.error("Session expired. Please login again.");
+                navigate("/auth");
+                return;
             }
 
-            setOrders(data);
-        } catch (err: any) {
-            toast.error(err.message);
+            if (!response.ok) {
+                const msg = !Array.isArray(data) && data.message ? data.message : "Failed to fetch orders";
+                throw new Error(msg);
+            }
+
+            setOrders(Array.isArray(data) ? data : []);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : "Failed to fetch orders");
         } finally {
             setLoading(false);
         }
-    };
+    }, [navigate]);
+
+    useEffect(() => {
+        const token = localStorage.getItem("token");
+        if (!token) {
+            toast.error("Please login first");
+            navigate("/auth");
+            return;
+        }
+        fetchOrders(token);
+    }, [navigate, fetchOrders]);
 
     if (loading) {
         return (
@@ -103,28 +124,33 @@ const MyOrders = () => {
                                                 order.createdAt
                                             ).toLocaleString()}
                                         </p>
+                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs bg-gold/20 text-gold border border-gold/30">
+                                            {order.paymentStatus === "paid"
+                                                ? "Paid"
+                                                : order.paymentStatus === "demo_unpaid"
+                                                ? "Demo · Unpaid"
+                                                : "Payment Unverified"}
+                                        </span>
                                     </div>
                                 </div>
 
                                 <hr className="border-gray-700 mb-4" />
 
                                 <div className="space-y-2">
-                                    {order.items.map(
-                                        (item: any, index: number) => (
-                                            <div
-                                                key={index}
-                                                className="flex justify-between text-white"
-                                            >
-                                                <span>
-                                                    {item.name} × {item.quantity}
-                                                </span>
+                                    {order.items.map((item, index) => (
+                                        <div
+                                            key={item.id || index}
+                                            className="flex justify-between text-white"
+                                        >
+                                            <span>
+                                                {item.name} × {item.quantity}
+                                            </span>
 
-                                                <span>
-                                                    ₹{item.price * item.quantity}
-                                                </span>
-                                            </div>
-                                        )
-                                    )}
+                                            <span>
+                                                ₹{item.price * item.quantity}
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         ))}

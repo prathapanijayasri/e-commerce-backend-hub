@@ -1,44 +1,23 @@
-const express = require("express");
-const mongoose = require("mongoose");
-const cors = require("cors");
 require("dotenv").config();
-const orderRoutes = require("./routes/orderRoutes");
-const authRoutes = require("./routes/authRoutes");
-const productRoutes = require("./routes/productRoutes");
-const chatRoutes = require("./routes/chat");   // 👈 1. add this line
 
-const app = express();
+const { validateRequiredEnv } = require("./config/env");
+const { connectDB } = require("./config/db");
+const { createApp } = require("./app");
 
-// Middleware
-app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "https://e-commerce-backend-hub.vercel.app",
-        /\.vercel\.app$/,
-    ],
-    credentials: true,
-}));
-app.use(express.json());
-app.use("/api/orders", orderRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/products", productRoutes);
-app.use("/api/chat", chatRoutes);   // 👈 2. add this line
+const env = validateRequiredEnv({ requireMongo: true, requireJwt: true });
 
-// MongoDB Connection
-mongoose
-    .connect(process.env.MONGO_URI)
+if (!env.geminiApiKey) {
+    console.warn("⚠️ GEMINI_API_KEY is not set. /api/chat will return 503 until configured.");
+}
+
+const app = createApp();
+
+// Connect to MongoDB using cached connection helper
+connectDB(env.mongoUri)
     .then(() => console.log("✅ MongoDB Connected Successfully"))
-    .catch((err) => console.log("❌ MongoDB Connection Error:", err));
+    .catch((err) => console.log("❌ MongoDB Connection Error:", err.message));
 
-// Home Route
-app.get("/", (req, res) => {
-    res.send("Backend Running");
-});
-
-// Start Server
-const PORT = process.env.PORT || 5001;
-
-app.listen(PORT, () => {
-    console.log(`🚀 Server started on port ${PORT}`);
+// Start standalone HTTP server (local dev / Render)
+app.listen(env.port, () => {
+    console.log(`🚀 Server started on port ${env.port}`);
 });

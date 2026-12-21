@@ -1,68 +1,69 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Mic, MicOff, Volume2 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { menuItems } from "@/data/menuItems";
+import { Product } from "@/types/product";
+import { parseVoiceOrders } from "@/lib/voiceOrderParser";
 import { toast } from "sonner";
 
-const numberWords: Record<string, number> = {
-  one: 1, two: 2, three: 3, four: 4, five: 5,
-  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-};
-
-function parseOrders(transcript: string) {
-  const text = transcript.toLowerCase();
-  const results: { item: typeof menuItems[0]; qty: number }[] = [];
-
-  // Try to match patterns like "2 espresso", "three latte", "one cold brew and 2 mocha"
-  for (const item of menuItems) {
-    const nameVariants = [item.name.toLowerCase()];
-    // Also match without spaces for compound names
-    if (item.name.includes(" ")) {
-      nameVariants.push(item.name.toLowerCase().replace(/\s+/g, ""));
-    }
-
-    for (const variant of nameVariants) {
-      // Pattern: number + item name
-      const patterns = [
-        new RegExp(`(\\d+)\\s+${variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, "i"),
-        ...Object.keys(numberWords).map(
-          (w) => new RegExp(`${w}\\s+${variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, "i")
-        ),
-        new RegExp(`${variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, "i"), // just the name = 1
-      ];
-
-      for (const pattern of patterns) {
-        const match = text.match(pattern);
-        if (match) {
-          let qty = 1;
-          if (match[1] && /^\d+$/.test(match[1])) {
-            qty = parseInt(match[1]);
-          } else {
-            const firstWord = match[0].split(/\s+/)[0];
-            if (numberWords[firstWord]) qty = numberWords[firstWord];
-          }
-          // Avoid duplicates
-          if (!results.find((r) => r.item.id === item.id)) {
-            results.push({ item, qty });
-          }
-          break;
-        }
-      }
-    }
-  }
-
-  return results;
+interface VoiceOrderProps {
+  products?: Product[];
 }
 
-const VoiceOrder = () => {
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  readonly length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+interface WindowWithSpeechRecognition extends Window {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+}
+
+const VoiceOrder = ({ products = [] }: VoiceOrderProps) => {
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [lastOrders, setLastOrders] = useState<string[]>([]);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const lastTranscriptRef = useRef("");
   const { addItem } = useCart();
 
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+    };
+  }, []);
+
   const startListening = useCallback(() => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const speechWindow = window as WindowWithSpeechRecognition;
+    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
     if (!SpeechRecognition) {
       toast.error("Voice ordering is not supported in this browser. Try Chrome.");
       return;
@@ -73,35 +74,45 @@ const VoiceOrder = () => {
     recognition.interimResults = true;
     recognition.lang = "en-IN";
 
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
       let result = "";
       for (let i = 0; i < event.results.length; i++) {
         result += event.results[i][0].transcript;
       }
       setTranscript(result);
-      recognitionRef.current._lastTranscript = result;
+      lastTranscriptRef.current = result;
     };
 
     recognition.onend = () => {
       setListening(false);
-      // Process final transcript
-      if (recognitionRef.current?._lastTranscript) {
-        const orders = parseOrders(recognitionRef.current._lastTranscript);
-        if (orders.length > 0) {
-          const added: string[] = [];
-          orders.forEach(({ item, qty }) => {
-            for (let i = 0; i < qty; i++) addItem(item);
-            added.push(`${qty}× ${item.name}`);
-          });
-          setLastOrders(added);
-          toast.success(`Added: ${added.join(", ")}`);
-        } else {
-          toast.info("Couldn't match any menu items. Try saying item names like 'two espresso and one latte'.");
-        }
+      const finalTranscript = lastTranscriptRef.current.trim();
+      if (!finalTranscript) return;
+
+      if (products.length === 0) {
+        toast.info("Menu is still loading. Please try again in a moment.");
+        return;
+      }
+
+      const { orders, rejected } = parseVoiceOrders(finalTranscript, products);
+
+      if (rejected.length > 0) {
+        rejected.forEach((r) => toast.error(r.reason));
+      }
+
+      if (orders.length > 0) {
+        const added: string[] = [];
+        orders.forEach(({ item, qty }) => {
+          addItem(item, qty);
+          added.push(`${qty}× ${item.name}`);
+        });
+        setLastOrders(added);
+        toast.success(`Added: ${added.join(", ")}`);
+      } else if (rejected.length === 0) {
+        toast.info("Couldn't match any menu items. Try saying item names like 'two espresso and one latte'.");
       }
     };
 
-    recognition.onerror = (event: any) => {
+    recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
       setListening(false);
       if (event.error === "not-allowed") {
         toast.error("Microphone access denied. Please allow microphone permissions.");
@@ -111,12 +122,12 @@ const VoiceOrder = () => {
     };
 
     recognitionRef.current = recognition;
-    recognitionRef.current._lastTranscript = "";
+    lastTranscriptRef.current = "";
     setTranscript("");
     setLastOrders([]);
     setListening(true);
     recognition.start();
-  }, [addItem]);
+  }, [addItem, products]);
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
@@ -134,6 +145,7 @@ const VoiceOrder = () => {
 
       <button
         onClick={listening ? stopListening : startListening}
+        aria-label={listening ? "Stop voice ordering" : "Start voice ordering"}
         className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto transition-all duration-300 ${
           listening
             ? "bg-destructive text-destructive-foreground animate-pulse scale-110"

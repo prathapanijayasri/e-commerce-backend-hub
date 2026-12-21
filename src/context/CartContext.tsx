@@ -1,54 +1,333 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
-import { MenuItem } from "@/data/menuItems";
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { Product } from "@/types/product";
+import { API_BASE_URL } from "@/config";
 
-export interface CartItem extends MenuItem {
+const GUEST_CART_STORAGE_KEY = "sip_and_soothe_guest_cart";
+const GUEST_MERGE_KEY_STORAGE = "sip_and_soothe_guest_merge_key";
+const MAX_CART_QUANTITY = 20;
+
+export interface CartItem extends Product {
   quantity: number;
+  lineTotalInMinorUnits?: number;
+  available?: boolean;
+  availableStock?: number;
+  issue?: string | null;
+}
+
+interface CartApiResponse {
+  items: CartItem[];
+  totalInMinorUnits: number;
+  total: number;
+  itemCount: number;
+  inventoryNote?: string;
 }
 
 interface CartContextType {
   items: CartItem[];
-  addItem: (item: MenuItem) => void;
+  addItem: (item: Product, quantity?: number) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, qty: number) => void;
   clearCart: () => void;
+  syncCartAfterLogin: () => Promise<void>;
+  resetCartOnLogout: () => void;
+  refreshCart: () => Promise<void>;
   total: number;
+  totalInMinorUnits: number;
   itemCount: number;
+  inventoryNote: string;
 }
+
+const DEFAULT_INVENTORY_NOTE =
+  "Cart items do not reserve stock. Availability is rechecked at checkout.";
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+function safeReadGuestCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(GUEST_CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    const validItems: CartItem[] = [];
+    const seen = new Set<string>();
+
+    for (const entry of parsed) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const candidate = entry as Record<string, unknown>;
+      const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
+      const name = typeof candidate.name === "string" ? candidate.name.trim() : "";
+      const price = typeof candidate.price === "number" && Number.isFinite(candidate.price) && candidate.price >= 0 ? candidate.price : -1;
+      const quantity = typeof candidate.quantity === "number" && Number.isInteger(candidate.quantity) ? candidate.quantity : 0;
+      const image = typeof candidate.image === "string" ? candidate.image : "";
+      const description = typeof candidate.description === "string" ? candidate.description : "";
+
+      if (!id || !name || price < 0 || quantity < 1 || seen.has(id)) continue;
+      seen.add(id);
+
+      validItems.push({
+        id,
+        name,
+        description,
+        image,
+        price,
+        priceInMinorUnits: Math.round(price * 100),
+        quantity: Math.min(quantity, MAX_CART_QUANTITY),
+      });
+    }
+
+    return validItems;
+  } catch {
+    // Corrupted localStorage data — discard safely
+    localStorage.removeItem(GUEST_CART_STORAGE_KEY);
+    return [];
+  }
+}
+
+function safeWriteGuestCart(items: CartItem[]): void {
+  try {
+    const minimal = items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      image: item.image,
+      price: item.price,
+      quantity: item.quantity,
+    }));
+    localStorage.setItem(GUEST_CART_STORAGE_KEY, JSON.stringify(minimal));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getOrCreateMergeKey(): string {
+  try {
+    const existing = localStorage.getItem(GUEST_MERGE_KEY_STORAGE);
+    if (existing) return existing;
+    const generated = `guest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(GUEST_MERGE_KEY_STORAGE, generated);
+    return generated;
+  } catch {
+    return `guest-${Date.now()}`;
+  }
+}
+
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    return token ? [] : safeReadGuestCart();
+  });
+  const [inventoryNote, setInventoryNote] = useState(DEFAULT_INVENTORY_NOTE);
+  const mergingRef = useRef(false);
 
-  const addItem = useCallback((item: MenuItem) => {
-    setItems((prev) => {
-      const existing = prev.find((i) => i.id === item.id);
-      if (existing) {
-        return prev.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i));
-      }
-      return [...prev, { ...item, quantity: 1 }];
-    });
-  }, []);
-
-  const removeItem = useCallback((id: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== id));
-  }, []);
-
-  const updateQuantity = useCallback((id: string, qty: number) => {
-    if (qty <= 0) {
-      setItems((prev) => prev.filter((i) => i.id !== id));
-    } else {
-      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i)));
+  const applyServerCart = useCallback((data: CartApiResponse) => {
+    if (Array.isArray(data.items)) {
+      setItems(data.items);
+    }
+    if (data.inventoryNote) {
+      setInventoryNote(data.inventoryNote);
     }
   }, []);
 
-  const clearCart = useCallback(() => setItems([]), []);
+  const refreshCart = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
 
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/cart`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as CartApiResponse;
+      applyServerCart(data);
+    } catch {
+      // Keep current UI state on transient network failure
+    }
+  }, [applyServerCart]);
+
+  const syncCartAfterLogin = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token || mergingRef.current) return;
+
+    mergingRef.current = true;
+    try {
+      const guestItems = safeReadGuestCart();
+      if (guestItems.length > 0) {
+        const mergeKey = getOrCreateMergeKey();
+        const res = await fetch(`${API_BASE_URL}/api/cart/merge`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            items: guestItems.map((i) => ({ id: i.id, quantity: i.quantity })),
+            mergeKey,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as CartApiResponse;
+          applyServerCart(data);
+          localStorage.removeItem(GUEST_CART_STORAGE_KEY);
+          localStorage.removeItem(GUEST_MERGE_KEY_STORAGE);
+          return;
+        }
+      }
+      await refreshCart();
+    } catch {
+      // Leave guest cart intact for retry if network failed
+    } finally {
+      mergingRef.current = false;
+    }
+  }, [applyServerCart, refreshCart]);
+
+  // Hydrate authenticated cart on initial mount when token exists
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      void refreshCart();
+    }
+  }, [refreshCart]);
+
+  // Persist guest cart changes to localStorage only when unauthenticated
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      safeWriteGuestCart(items);
+    }
+  }, [items]);
+
+  const addItem = useCallback((item: Product, quantity = 1) => {
+    if (!Number.isInteger(quantity) || quantity <= 0) return;
+
+    setItems((prev) => {
+      const existing = prev.find((i) => i.id === item.id);
+      if (existing) {
+        const nextQty = Math.min(existing.quantity + quantity, MAX_CART_QUANTITY);
+        return prev.map((i) => (i.id === item.id ? { ...i, quantity: nextQty } : i));
+      }
+      return [...prev, { ...item, quantity: Math.min(quantity, MAX_CART_QUANTITY) }];
+    });
+
+    const token = localStorage.getItem("token");
+    if (token) {
+      void fetch(`${API_BASE_URL}/api/cart/items`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: item.id, quantity }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const data = (await res.json()) as CartApiResponse;
+            applyServerCart(data);
+          }
+        })
+        .catch(() => {
+          // Non-blocking sync failure
+        });
+    }
+  }, [applyServerCart]);
+
+  const removeItem = useCallback((id: string) => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+
+    const token = localStorage.getItem("token");
+    if (token) {
+      void fetch(`${API_BASE_URL}/api/cart/items/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const data = (await res.json()) as CartApiResponse;
+            applyServerCart(data);
+          }
+        })
+        .catch(() => {
+          // Non-blocking sync failure
+        });
+    }
+  }, [applyServerCart]);
+
+  const updateQuantity = useCallback((id: string, qty: number) => {
+    if (qty <= 0) {
+      removeItem(id);
+      return;
+    }
+
+    const capped = Math.min(qty, MAX_CART_QUANTITY);
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: capped } : i)));
+
+    const token = localStorage.getItem("token");
+    if (token) {
+      void fetch(`${API_BASE_URL}/api/cart/items/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ quantity: capped }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            const data = (await res.json()) as CartApiResponse;
+            applyServerCart(data);
+          }
+        })
+        .catch(() => {
+          // Non-blocking sync failure
+        });
+    }
+  }, [applyServerCart, removeItem]);
+
+  const clearCart = useCallback(() => {
+    setItems([]);
+    const token = localStorage.getItem("token");
+    if (token) {
+      void fetch(`${API_BASE_URL}/api/cart`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // Non-blocking sync failure
+      });
+    } else {
+      localStorage.removeItem(GUEST_CART_STORAGE_KEY);
+    }
+  }, []);
+
+  const resetCartOnLogout = useCallback(() => {
+    setItems([]);
+    localStorage.removeItem(GUEST_CART_STORAGE_KEY);
+    localStorage.removeItem(GUEST_MERGE_KEY_STORAGE);
+  }, []);
+
+  const totalInMinorUnits = items.reduce((sum, i) => {
+    const unitMinor = i.priceInMinorUnits !== undefined ? i.priceInMinorUnits : Math.round(i.price * 100);
+    return sum + unitMinor * i.quantity;
+  }, 0);
+  const total = totalInMinorUnits / 100;
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, addItem, removeItem, updateQuantity, clearCart, total, itemCount }}>
+    <CartContext.Provider
+      value={{
+        items,
+        addItem,
+        removeItem,
+        updateQuantity,
+        clearCart,
+        syncCartAfterLogin,
+        resetCartOnLogout,
+        refreshCart,
+        total,
+        totalInMinorUnits,
+        itemCount,
+        inventoryNote,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );

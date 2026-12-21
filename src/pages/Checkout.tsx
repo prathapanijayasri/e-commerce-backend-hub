@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "@/context/CartContext";
 import { toast } from "sonner";
@@ -6,12 +6,15 @@ import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 const Checkout = () => {
-  const { items, total, clearCart } = useCart();
+  const { items, total, totalInMinorUnits, clearCart, refreshCart, inventoryNote } = useCart();
   const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<{ token: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [placing, setPlacing] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const idempotencyKeyRef = useRef<string>(
+    `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -38,20 +41,33 @@ const Checkout = () => {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${localStorage.getItem("token")}`,
+            "Idempotency-Key": idempotencyKeyRef.current,
           },
           body: JSON.stringify({
             items: items.map((item) => ({
               id: item.id,
-              name: item.name,
               quantity: item.quantity,
-              price: item.price,
             })),
-            total,
+            expectedTotalInMinorUnits: totalInMinorUnits,
           }),
         }
       );
 
       const data = await response.json();
+
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        toast.error("Session expired. Please login again.");
+        navigate("/auth");
+        return;
+      }
+
+      if (response.status === 409 && data.code === "PRICE_CHANGED") {
+        await refreshCart();
+        idempotencyKeyRef.current = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        toast.error(data.message || "Prices changed. Please review and confirm your updated total.");
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to place order");
@@ -59,9 +75,9 @@ const Checkout = () => {
 
       setOrderPlaced(true);
       clearCart();
-      toast.success("Order placed successfully!");
-    } catch (err: any) {
-      toast.error(err.message);
+      toast.success("Demo order placed (no real payment charged)!");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to place order");
     } finally {
       setPlacing(false);
     }
@@ -80,9 +96,9 @@ const Checkout = () => {
       <div className="min-h-screen bg-gradient-coffee flex items-center justify-center px-4">
         <div className="bg-card rounded-2xl p-10 shadow-2xl text-center max-w-md gold-border">
           <CheckCircle2 className="w-20 h-20 text-gold mx-auto mb-4" />
-          <h2 className="font-serif text-3xl text-gold mb-2">Order Confirmed!</h2>
+          <h2 className="font-serif text-3xl text-gold mb-2">Demo Order Confirmed!</h2>
           <p className="text-muted-foreground mb-6">
-            Your order has been placed. We'll start preparing your beverages right away!
+            Your demo order has been recorded with status <strong className="text-cream">demo (unpaid)</strong>. No real payment was charged.
           </p>
           <button
             onClick={() => navigate("/")}
@@ -127,22 +143,19 @@ const Checkout = () => {
               </div>
             </div>
 
-            {/* UPI QR Code */}
+            {/* Demo Payment Notice (Real payment gateway not integrated yet) */}
             <div className="bg-card rounded-2xl p-6 shadow-lg gold-border text-center">
-              <h3 className="font-serif text-xl text-gold mb-4">Pay via UPI</h3>
-              <div className="bg-white rounded-xl p-4 inline-block mb-4">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
-                    `upi://pay?pa=sipandsoothe@upi&pn=Sip%26Soothe&am=${total}&cu=INR&tn=Order%20Payment`
-                  )}`}
-                  alt="UPI QR Code"
-                  className="w-56 h-56"
-                />
+              <div className="inline-block px-3 py-1 rounded-full bg-gold/20 border border-gold/40 text-gold text-xs font-semibold tracking-wider uppercase mb-3">
+                Demo Mode · No Real Payment
               </div>
-              <p className="text-muted-foreground text-sm mb-1">
-                Scan with any UPI app (GPay, PhonePe, Paytm)
+              <h3 className="font-serif text-xl text-gold mb-2">Payment Disabled in Demo</h3>
+              <p className="text-muted-foreground text-sm mb-3">
+                Real online payments (UPI/Razorpay/Stripe) are not enabled yet. Do not transfer money.
+                Placing this order saves it as a <span className="text-cream font-medium">demo_unpaid</span> test order
+                and deducts only from isolated demo inventory.
               </p>
-              <p className="text-gold font-semibold text-lg">Amount: ₹{total}</p>
+              <p className="text-muted-foreground text-xs mb-3">{inventoryNote}</p>
+              <p className="text-gold font-semibold text-lg">Estimated Total: ₹{total}</p>
             </div>
 
             {/* Confirm */}
@@ -151,7 +164,7 @@ const Checkout = () => {
               disabled={placing}
               className="w-full py-4 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold text-lg gold-glow hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50"
             >
-              {placing ? "Placing Order..." : "Confirm & Place Order"}
+              {placing ? "Placing Demo Order..." : "Place Demo Order (No Payment)"}
             </button>
           </div>
         )}

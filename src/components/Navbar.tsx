@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 const Navbar = () => {
-  const { itemCount } = useCart();
+  const { itemCount, resetCartOnLogout } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
   const isLoggedIn = !!localStorage.getItem("token");
@@ -25,6 +25,7 @@ const Navbar = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    resetCartOnLogout();
     toast.success("Logged out successfully");
     navigate("/auth");
     setMobileOpen(false);
