@@ -3,7 +3,12 @@ const { z } = require("zod");
 
 const { optionalAuth, verifyToken } = require("../middleware/auth");
 const { validateBody } = require("../middleware/validate");
-const { runBaristaAgent, executeConfirmedAction } = require("../ai/baristaAgent");
+const {
+    runBaristaAgent,
+    executeConfirmedAction,
+    executeConfirmedBatch,
+    cancelConfirmations,
+} = require("../ai/baristaAgent");
 const { createRequestId } = require("../ai/agentState");
 
 function createChatRoutes({
@@ -36,10 +41,18 @@ function createChatRoutes({
             )
             .min(1, "Messages array cannot be empty.")
             .max(maxHistoryMessages, `Conversation history cannot exceed ${maxHistoryMessages} messages.`),
+        inputSource: z.enum(["text", "voice"]).optional().default("text"),
     });
 
     const confirmSchema = z.object({
         confirmationId: z.string().trim().min(4).max(64),
+    });
+
+    const confirmBatchSchema = z.object({
+        confirmationIds: z
+            .array(z.string().trim().min(4).max(64))
+            .min(1, "At least one confirmationId is required.")
+            .max(10, "Cannot confirm more than 10 actions at once."),
     });
 
     // POST /api/chat — Agentic AI Barista with Gemini Function Calling
@@ -83,6 +96,7 @@ function createChatRoutes({
             messages: req.body.messages,
             user: req.user || null,
             requestId,
+            inputSource: req.body.inputSource,
             aiClient,
             configOverrides,
         });
@@ -103,6 +117,30 @@ function createChatRoutes({
             configOverrides: logLevel ? { logLevel } : {},
         });
 
+        return res.status(outcome.statusCode).json(outcome.body);
+    });
+
+    // POST /api/chat/confirm-batch — Execute multiple single-use pending confirmations
+    router.post("/confirm-batch", ...limiterMiddleware, verifyToken, validateBody(confirmBatchSchema), async (req, res) => {
+        const requestId =
+            req.header("Idempotency-Key")?.trim() ||
+            req.header("X-Request-Id")?.trim() ||
+            createRequestId();
+        const outcome = await executeConfirmedBatch({
+            confirmationIds: req.body.confirmationIds,
+            user: req.user,
+            requestId,
+            configOverrides: logLevel ? { logLevel } : {},
+        });
+        return res.status(outcome.statusCode).json(outcome.body);
+    });
+
+    // POST /api/chat/confirm/cancel — Cancel pending confirmation(s) for the authenticated user
+    router.post("/confirm/cancel", ...limiterMiddleware, verifyToken, validateBody(confirmBatchSchema), async (req, res) => {
+        const outcome = await cancelConfirmations({
+            confirmationIds: req.body.confirmationIds,
+            user: req.user,
+        });
         return res.status(outcome.statusCode).json(outcome.body);
     });
 

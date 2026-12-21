@@ -25,13 +25,15 @@ function releaseConcurrencySlot(actorKey) {
     }
 }
 
-function createAgentState({ requestId, user, messages, config }) {
+function createAgentState({ requestId, user, messages, config, inputSource = "text" }) {
     const actorKey = user ? `user:${user.id}` : "guest";
     const startedAt = Date.now();
+    const safeInputSource = inputSource === "voice" ? "voice" : "text";
 
     return {
         requestId: requestId || createRequestId(),
         actorKey,
+        inputSource: safeInputSource,
         user: user || null,
         isAuthenticated: Boolean(user && user.id),
         startedAt,
@@ -49,6 +51,7 @@ function createAgentState({ requestId, user, messages, config }) {
         cart: null,
         actions: [],
         pendingConfirmation: null,
+        pendingConfirmations: [],
         // Latest user utterance used for server-side explicit intent checks
         latestUserMessage:
             [...messages].reverse().find((m) => m.role === "user")?.content || "",

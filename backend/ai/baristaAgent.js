@@ -46,6 +46,10 @@ function buildRecoveryMessage(state) {
         });
         return `Here are some matching options from our menu: ${descriptions.join(", ")}.`;
     }
+    if (state.pendingConfirmations && state.pendingConfirmations.length > 1) {
+        const lines = state.pendingConfirmations.map((c) => c.summary);
+        return `Please confirm these actions: ${lines.join("; ")}?`;
+    }
     if (state.pendingConfirmation) {
         return `Please confirm: ${state.pendingConfirmation.summary}?`;
     }
@@ -146,18 +150,185 @@ async function executeConfirmedAction({ confirmationId, user, requestId, configO
 }
 
 /**
+ * Executes multiple server-side pending confirmations sequentially inside the
+ * same request, using atomic single-use claims and idempotency receipts.
+ * Note: Cart version is checked against the first confirmation before execution;
+ * subsequent confirmations in the same batch account for the cart update made by
+ * the immediately preceding confirmed item in the same batch.
+ */
+async function executeConfirmedBatch({ confirmationIds, user, requestId, configOverrides = {} }) {
+    const config = getAgentConfig(configOverrides);
+    const state = createAgentState({
+        requestId,
+        user,
+        messages: [{ role: "user", content: "Confirmed batch action" }],
+        config,
+        inputSource: "voice",
+    });
+
+    if (!state.isAuthenticated) {
+        return {
+            statusCode: 401,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "AUTH_REQUIRED",
+                message: "Please log in to confirm cart actions.",
+            }),
+        };
+    }
+
+    const uniqueIds = [...new Set(confirmationIds)];
+    const claimed = [];
+    const skipped = [];
+
+    for (const confirmationId of uniqueIds) {
+        const doc = await AgentConfirmation.findOneAndUpdate(
+            {
+                confirmationId,
+                userId: user.id,
+                status: "pending",
+                expiresAt: { $gt: new Date() },
+            },
+            { $set: { status: "consumed" } },
+            { returnDocument: "after" }
+        ).lean();
+
+        if (!doc) {
+            skipped.push({ confirmationId, reason: "Expired or already used." });
+        } else {
+            claimed.push(doc);
+        }
+    }
+
+    if (claimed.length === 0) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "CONFIRMATION_INVALID",
+                message: "Those confirmations have expired or were already used.",
+            }),
+        };
+    }
+
+    // Check cart staleness against the cart state BEFORE executing the batch
+    const initialCart = await Cart.findOne({ userId: user.id }).select("updatedAt").lean();
+    const initialVersion = getCartVersion(initialCart);
+    const staleItem = claimed.find(
+        (c) => c.cartSnapshotVersion && c.cartSnapshotVersion !== initialVersion
+    );
+    if (staleItem) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "CONFIRMATION_STALE",
+                message: "Your cart changed since those confirmations were created. Please send the request again.",
+            }),
+        };
+    }
+
+    const succeeded = [];
+    const failed = [];
+
+    for (const confirmation of claimed) {
+        const itemState = {
+            ...state,
+            requestId: `${state.requestId}-${confirmation.confirmationId}`,
+        };
+        const result = await executeToolCall({
+            toolName: confirmation.toolName,
+            rawArgs: confirmation.params,
+            state: itemState,
+            config,
+            bypassIntentCheck: true,
+        });
+        state.toolExecutions = itemState.toolExecutions;
+        if (itemState.cartUpdated) {
+            state.cartUpdated = true;
+            state.cart = itemState.cart;
+        }
+        if (result.ok) {
+            succeeded.push(confirmation.summary);
+        } else {
+            failed.push({
+                confirmationId: confirmation.confirmationId,
+                summary: confirmation.summary,
+                error: result.error || "Unable to complete action.",
+            });
+        }
+    }
+
+    logAgentSummary(state, {
+        status: failed.length === 0 && skipped.length === 0 ? "complete" : "partial",
+        logLevel: config.logLevel,
+    });
+
+    const parts = [];
+    if (succeeded.length > 0) parts.push(`Done! ${succeeded.join("; ")}.`);
+    if (failed.length > 0) parts.push(`Could not complete: ${failed.map((f) => `${f.summary} (${f.error})`).join("; ")}.`);
+    if (skipped.length > 0) parts.push(`${skipped.length} confirmation(s) were already used or expired.`);
+
+    return {
+        statusCode: succeeded.length > 0 ? 200 : 400,
+        body: {
+            ...formatAgentResponse({
+                state,
+                success: succeeded.length > 0,
+                status: failed.length === 0 && skipped.length === 0 ? "complete" : succeeded.length > 0 ? "partial" : "failed",
+                message: parts.join(" "),
+            }),
+            batchResults: { succeeded, failed, skipped },
+        },
+    };
+}
+
+/**
+ * Cancels one or more pending confirmations belonging strictly to the authenticated user.
+ */
+async function cancelConfirmations({ confirmationIds, user }) {
+    if (!user || !user.id) {
+        return { statusCode: 401, body: { success: false, code: "AUTH_REQUIRED", message: "Please log in." } };
+    }
+    const uniqueIds = [...new Set(confirmationIds)];
+    const result = await AgentConfirmation.updateMany(
+        {
+            confirmationId: { $in: uniqueIds },
+            userId: user.id,
+            status: "pending",
+        },
+        { $set: { status: "cancelled" } }
+    );
+    return {
+        statusCode: 200,
+        body: {
+            success: true,
+            cancelledCount: result.modifiedCount ?? 0,
+            message: "Pending confirmation cancelled.",
+        },
+    };
+}
+
+/**
  * Bounded Agentic AI Barista orchestration loop using @google/genai Function Calling.
  */
 async function runBaristaAgent({
     messages,
     user = null,
     requestId,
+    inputSource = "text",
     aiClient = null,
     apiKey = process.env.GEMINI_API_KEY,
     configOverrides = {},
 }) {
     const config = getAgentConfig(configOverrides);
-    const state = createAgentState({ requestId, user, messages, config });
+    const state = createAgentState({ requestId, user, messages, config, inputSource });
 
     if (!aiClient && !apiKey) {
         return {
@@ -375,4 +546,6 @@ async function runBaristaAgent({
 module.exports = {
     runBaristaAgent,
     executeConfirmedAction,
+    executeConfirmedBatch,
+    cancelConfirmations,
 };

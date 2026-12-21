@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const mongoose = require("mongoose");
+const Product = require("../models/Product");
 const Cart = require("../models/Cart");
 const AgentMutationReceipt = require("../models/AgentMutationReceipt");
 const AgentConfirmation = require("../models/AgentConfirmation");
@@ -96,30 +97,76 @@ function truncateResult(obj, maxChars) {
     };
 }
 
+async function resolveProductDetailsForConfirmation(productCode) {
+    if (!productCode) return null;
+    try {
+        const aliases = { drip: "drip-coffee", matcha: "iced-matcha", chai: "chai-latte" };
+        const canonical = aliases[String(productCode).toLowerCase()] || String(productCode).toLowerCase();
+        const product = await Product.findOne({ productCode: canonical, isArchived: { $ne: true } })
+            .select("productCode name priceInMinorUnits demoStock stock isArchived")
+            .lean();
+        if (!product) return null;
+        const unitPrice = Math.round((Number(product.priceInMinorUnits) || 0) / 100);
+        const availableStock = Number(product.demoStock ?? 0);
+        return {
+            productCode: product.productCode,
+            name: product.name,
+            unitPrice,
+            available: availableStock > 0,
+            stockCount: availableStock,
+        };
+    } catch {
+        return null;
+    }
+}
+
 async function createPendingConfirmation({ userId, toolName, params, ttlMs }) {
     const confirmationId = `cfm-${crypto.randomBytes(8).toString("hex")}`;
     const currentCart = await Cart.findOne({ userId }).select("updatedAt").lean();
     const cartSnapshotVersion = getCartVersion(currentCart);
+    const productDetails = await resolveProductDetailsForConfirmation(params.productCode);
+
+    const displayName = productDetails?.name || params.productCode;
+    const qty = Number(params.quantity || 1);
+    const unitPrice = productDetails?.unitPrice;
+    const subtotal = unitPrice !== undefined && toolName !== "removeFromCart" ? unitPrice * qty : undefined;
 
     const summary =
         toolName === "addToCart"
-            ? `Add ${params.quantity}× ${params.productCode} to your cart`
+            ? `Add ${qty}× ${displayName} to your cart`
             : toolName === "updateCart"
-            ? `Update ${params.productCode} quantity to ${params.quantity}`
-            : `Remove ${params.productCode} from your cart`;
+            ? `Update ${displayName} quantity to ${qty}`
+            : `Remove ${displayName} from your cart`;
 
     await AgentConfirmation.create({
         confirmationId,
         userId,
         toolName,
-        params,
+        params: {
+            ...params,
+            ...(productDetails?.productCode ? { productCode: productDetails.productCode } : {}),
+        },
         summary,
         cartSnapshotVersion,
         status: "pending",
         expiresAt: new Date(Date.now() + ttlMs),
     });
 
-    return { confirmationId, toolName, params, summary };
+    return {
+        confirmationId,
+        toolName,
+        params: {
+            ...params,
+            ...(productDetails?.productCode ? { productCode: productDetails.productCode } : {}),
+        },
+        summary,
+        productName: displayName,
+        quantity: toolName === "removeFromCart" ? undefined : qty,
+        unitPrice,
+        subtotal,
+        available: productDetails?.available ?? true,
+        stockCount: productDetails?.stockCount,
+    };
 }
 
 function normalizeWordNumber(word) {
@@ -309,7 +356,13 @@ async function executeToolCall({
             };
         }
 
-        if (intent === "confirm" || !argsMatchCustomerMessage(def.name, args, state.latestUserMessage)) {
+        const isVoiceInput = state.inputSource === "voice";
+        const needsConfirmation =
+            isVoiceInput ||
+            intent === "confirm" ||
+            !argsMatchCustomerMessage(def.name, args, state.latestUserMessage);
+
+        if (needsConfirmation) {
             const confirmation = await createPendingConfirmation({
                 userId: state.user.id,
                 toolName: def.name,
@@ -317,9 +370,14 @@ async function executeToolCall({
                 ttlMs: config.confirmationTtlMs,
             });
             state.pendingConfirmation = confirmation;
+            if (!Array.isArray(state.pendingConfirmations)) {
+                state.pendingConfirmations = [];
+            }
+            state.pendingConfirmations.push(confirmation);
             recordAction(state, {
                 type: "CONFIRM_ACTION",
                 confirmationId: confirmation.confirmationId,
+                productCode: confirmation.params?.productCode,
                 label: confirmation.summary,
             });
             state.toolExecutions.push({
@@ -330,7 +388,9 @@ async function executeToolCall({
             return {
                 ok: false,
                 code: "CONFIRMATION_REQUIRED",
-                error: "Please confirm before modifying your cart.",
+                error: isVoiceInput
+                    ? "Voice orders require explicit confirmation before modifying your cart."
+                    : "Please confirm before modifying your cart.",
                 confirmation,
             };
         }

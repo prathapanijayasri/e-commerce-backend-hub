@@ -32,10 +32,18 @@ function formatAgentResponse({
             ? message.trim()
             : "How can I help you with your coffee order today?";
 
+    const pendingList =
+        Array.isArray(state.pendingConfirmations) && state.pendingConfirmations.length > 0
+            ? state.pendingConfirmations
+            : state.pendingConfirmation
+            ? [state.pendingConfirmation]
+            : [];
+
     return {
         success,
         status,
         requestId: state.requestId,
+        inputSource: state.inputSource || "text",
         // Keep "reply" for backward compatibility with existing frontend clients
         reply: safeMessage,
         message: safeMessage,
@@ -48,8 +56,9 @@ function formatAgentResponse({
             status: t.status,
             ...(t.label ? { label: t.label } : {}),
         })),
-        requiresConfirmation: Boolean(state.pendingConfirmation),
-        confirmation: state.pendingConfirmation,
+        requiresConfirmation: pendingList.length > 0,
+        confirmation: state.pendingConfirmation || pendingList[0] || null,
+        pendingConfirmations: pendingList,
         ...(code ? { code } : {}),
     };
 }
