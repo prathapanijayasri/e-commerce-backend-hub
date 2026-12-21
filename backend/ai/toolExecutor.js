@@ -106,11 +106,13 @@ async function resolveProductDetailsForConfirmation(productCode) {
             .select("productCode name priceInMinorUnits demoStock stock isArchived")
             .lean();
         if (!product) return null;
-        const unitPrice = Math.round((Number(product.priceInMinorUnits) || 0) / 100);
+        const unitPriceMinor = Number(product.priceInMinorUnits);
+        const unitPrice = Math.round((Number.isFinite(unitPriceMinor) ? unitPriceMinor : 0) / 100);
         const availableStock = Number(product.demoStock ?? 0);
         return {
             productCode: product.productCode,
             name: product.name,
+            priceInMinorUnits: Number.isFinite(unitPriceMinor) ? unitPriceMinor : null,
             unitPrice,
             available: availableStock > 0,
             stockCount: availableStock,
@@ -120,7 +122,7 @@ async function resolveProductDetailsForConfirmation(productCode) {
     }
 }
 
-async function createPendingConfirmation({ userId, toolName, params, ttlMs }) {
+async function createPendingConfirmation({ userId, proposalId, toolName, params, ttlMs }) {
     const confirmationId = `cfm-${crypto.randomBytes(8).toString("hex")}`;
     const currentCart = await Cart.findOne({ userId }).select("updatedAt").lean();
     const cartSnapshotVersion = getCartVersion(currentCart);
@@ -140,12 +142,14 @@ async function createPendingConfirmation({ userId, toolName, params, ttlMs }) {
 
     await AgentConfirmation.create({
         confirmationId,
+        proposalId: proposalId || null,
         userId,
         toolName,
         params: {
             ...params,
             ...(productDetails?.productCode ? { productCode: productDetails.productCode } : {}),
         },
+        reviewedUnitPriceMinor: productDetails?.priceInMinorUnits ?? null,
         summary,
         cartSnapshotVersion,
         status: "pending",
@@ -154,6 +158,7 @@ async function createPendingConfirmation({ userId, toolName, params, ttlMs }) {
 
     return {
         confirmationId,
+        proposalId: proposalId || null,
         toolName,
         params: {
             ...params,
@@ -163,6 +168,7 @@ async function createPendingConfirmation({ userId, toolName, params, ttlMs }) {
         productName: displayName,
         quantity: toolName === "removeFromCart" ? undefined : qty,
         unitPrice,
+        unitPriceMinor: productDetails?.priceInMinorUnits ?? null,
         subtotal,
         available: productDetails?.available ?? true,
         stockCount: productDetails?.stockCount,
@@ -365,6 +371,7 @@ async function executeToolCall({
         if (needsConfirmation) {
             const confirmation = await createPendingConfirmation({
                 userId: state.user.id,
+                proposalId: state.proposalId,
                 toolName: def.name,
                 params: args,
                 ttlMs: config.confirmationTtlMs,

@@ -12,6 +12,11 @@ const agentConfirmationSchema = new mongoose.Schema(
             unique: true,
             trim: true,
         },
+        proposalId: {
+            type: String,
+            default: null,
+            trim: true,
+        },
         userId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",
@@ -25,6 +30,12 @@ const agentConfirmationSchema = new mongoose.Schema(
         params: {
             type: mongoose.Schema.Types.Mixed,
             required: true,
+        },
+        // Authoritative unit price in integer minor units (paise) when proposal was created
+        reviewedUnitPriceMinor: {
+            type: Number,
+            default: null,
+            min: 0,
         },
         summary: {
             type: String,
@@ -51,6 +62,7 @@ const agentConfirmationSchema = new mongoose.Schema(
 );
 
 agentConfirmationSchema.index({ userId: 1, status: 1 });
+agentConfirmationSchema.index({ userId: 1, proposalId: 1, status: 1 });
 agentConfirmationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model("AgentConfirmation", agentConfirmationSchema);

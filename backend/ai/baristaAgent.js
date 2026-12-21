@@ -1,3 +1,4 @@
+const Product = require("../models/Product");
 const Cart = require("../models/Cart");
 const AgentConfirmation = require("../models/AgentConfirmation");
 const { getAgentConfig } = require("./agentConfig");
@@ -57,6 +58,61 @@ function buildRecoveryMessage(state) {
 }
 
 /**
+ * Revalidates a pending confirmation against live MongoDB Product state
+ * (existence, archive status, demoStock, and authoritative unit price).
+ */
+async function prevalidateConfirmation(confirmation) {
+    const code = confirmation?.params?.productCode;
+    if (!code || confirmation.toolName === "removeFromCart") {
+        return { ok: true };
+    }
+    const product = await Product.findOne({ productCode: code, isArchived: { $ne: true } })
+        .select("productCode name priceInMinorUnits demoStock")
+        .lean();
+
+    if (!product) {
+        return {
+            ok: false,
+            code: "PRODUCT_UNAVAILABLE",
+            error: `${code} is no longer available.`,
+        };
+    }
+
+    const qty = Number(confirmation.params.quantity || 1);
+    const availableStock = Number(product.demoStock ?? 0);
+    if (availableStock < qty) {
+        return {
+            ok: false,
+            code: "INSUFFICIENT_STOCK",
+            error: `${product.name} has only ${availableStock} left in stock (requested ${qty}).`,
+        };
+    }
+
+    if (
+        typeof confirmation.reviewedUnitPriceMinor === "number" &&
+        product.priceInMinorUnits !== confirmation.reviewedUnitPriceMinor
+    ) {
+        const previousPrice = Math.round(confirmation.reviewedUnitPriceMinor / 100);
+        const currentPrice = Math.round(product.priceInMinorUnits / 100);
+        return {
+            ok: false,
+            code: "PRICE_CHANGED",
+            priceChange: {
+                productCode: product.productCode,
+                productName: product.name,
+                previousPrice,
+                currentPrice,
+                previousPriceMinor: confirmation.reviewedUnitPriceMinor,
+                currentPriceMinor: product.priceInMinorUnits,
+            },
+            error: `Price changed for ${product.name}: was ₹${previousPrice}, now ₹${currentPrice}.`,
+        };
+    }
+
+    return { ok: true };
+}
+
+/**
  * Executes a single-use server-side confirmation explicitly clicked by the user.
  */
 async function executeConfirmedAction({ confirmationId, user, requestId, configOverrides = {} }) {
@@ -77,6 +133,76 @@ async function executeConfirmedAction({ confirmationId, user, requestId, configO
                 status: "failed",
                 code: "AUTH_REQUIRED",
                 message: "Please log in to confirm cart actions.",
+            }),
+        };
+    }
+
+    // Load pending confirmation first so we can revalidate price/stock before consuming
+    const pending = await AgentConfirmation.findOne({
+        confirmationId,
+        userId: user.id,
+        status: "pending",
+        expiresAt: { $gt: new Date() },
+    }).lean();
+
+    if (!pending) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "CONFIRMATION_INVALID",
+                message: "That confirmation has expired or was already used.",
+            }),
+        };
+    }
+
+    // Reject stale confirmations if the user's cart changed since creation
+    if (pending.cartSnapshotVersion) {
+        const currentCart = await Cart.findOne({ userId: user.id }).select("updatedAt").lean();
+        const currentVersion = getCartVersion(currentCart);
+        if (currentVersion !== pending.cartSnapshotVersion) {
+            return {
+                statusCode: 409,
+                body: formatAgentResponse({
+                    state,
+                    success: false,
+                    status: "failed",
+                    code: "CONFIRMATION_STALE",
+                    message: "Your cart changed since that confirmation was created. Please send the request again.",
+                }),
+            };
+        }
+    }
+
+    const check = await prevalidateConfirmation(pending);
+    if (!check.ok) {
+        if (check.code === "PRICE_CHANGED") {
+            await AgentConfirmation.updateOne(
+                { confirmationId, userId: user.id, status: "pending" },
+                { $set: { status: "cancelled" } }
+            );
+            return {
+                statusCode: 409,
+                body: formatAgentResponse({
+                    state,
+                    success: false,
+                    status: "failed",
+                    code: "PRICE_CHANGED",
+                    priceChanges: [check.priceChange],
+                    message: `${check.error} Please review and submit a fresh confirmation.`,
+                }),
+            };
+        }
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: check.code,
+                message: check.error,
             }),
         };
     }
@@ -106,24 +232,6 @@ async function executeConfirmedAction({ confirmationId, user, requestId, configO
         };
     }
 
-    // Reject stale confirmations if the user's cart changed since creation
-    if (confirmation.cartSnapshotVersion) {
-        const currentCart = await Cart.findOne({ userId: user.id }).select("updatedAt").lean();
-        const currentVersion = getCartVersion(currentCart);
-        if (currentVersion !== confirmation.cartSnapshotVersion) {
-            return {
-                statusCode: 409,
-                body: formatAgentResponse({
-                    state,
-                    success: false,
-                    status: "failed",
-                    code: "CONFIRMATION_STALE",
-                    message: "Your cart changed since that confirmation was created. Please send the request again.",
-                }),
-            };
-        }
-    }
-
     const result = await executeToolCall({
         toolName: confirmation.toolName,
         rawArgs: confirmation.params,
@@ -150,11 +258,14 @@ async function executeConfirmedAction({ confirmationId, user, requestId, configO
 }
 
 /**
- * Executes multiple server-side pending confirmations sequentially inside the
- * same request, using atomic single-use claims and idempotency receipts.
- * Note: Cart version is checked against the first confirmation before execution;
- * subsequent confirmations in the same batch account for the cart update made by
- * the immediately preceding confirmed item in the same batch.
+ * Executes a single server-bound reviewed proposal batch.
+ * Enforces:
+ * - No duplicate confirmationIds in the request.
+ * - Same authenticated customer & same non-null proposalId.
+ * - Exact membership matching all pending confirmations for that proposalId.
+ * - Valid cart snapshot & non-expired pending status.
+ * - Full prevalidation of live prices, availability, and stock BEFORE any mutation.
+ * Each item is then atomically claimed and executed in its own MongoDB transaction.
  */
 async function executeConfirmedBatch({ confirmationIds, user, requestId, configOverrides = {} }) {
     const config = getAgentConfig(configOverrides);
@@ -180,25 +291,174 @@ async function executeConfirmedBatch({ confirmationIds, user, requestId, configO
     }
 
     const uniqueIds = [...new Set(confirmationIds)];
+    if (uniqueIds.length !== confirmationIds.length) {
+        return {
+            statusCode: 400,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "DUPLICATE_CONFIRMATION_IDS",
+                message: "Duplicate confirmation identifiers are not allowed.",
+            }),
+        };
+    }
+
+    const now = new Date();
+    const pendingDocs = await AgentConfirmation.find({
+        confirmationId: { $in: uniqueIds },
+        userId: user.id,
+        status: "pending",
+        expiresAt: { $gt: now },
+    }).lean();
+
+    if (pendingDocs.length !== uniqueIds.length) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "CONFIRMATION_INVALID",
+                message: "One or more confirmations have expired, were already used, or do not belong to you.",
+            }),
+        };
+    }
+
+    // Legacy confirmations without a server-assigned proposalId must be refreshed
+    if (pendingDocs.some((d) => !d.proposalId)) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "LEGACY_CONFIRMATION",
+                message: "This confirmation predates proposal binding. Please submit a fresh voice request.",
+            }),
+        };
+    }
+
+    const proposalIds = new Set(pendingDocs.map((d) => d.proposalId));
+    if (proposalIds.size !== 1) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "MIXED_PROPOSALS",
+                message: "Cannot mix confirmations from different proposals.",
+            }),
+        };
+    }
+
+    const [proposalId] = proposalIds;
+    const allProposalPendingCount = await AgentConfirmation.countDocuments({
+        userId: user.id,
+        proposalId,
+        status: "pending",
+        expiresAt: { $gt: now },
+    });
+    if (allProposalPendingCount !== pendingDocs.length) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "INCOMPLETE_PROPOSAL",
+                message: "Confirmation batch must include all pending items from the reviewed proposal.",
+            }),
+        };
+    }
+
+    // Check cart staleness against the cart state BEFORE claiming or executing anything
+    const initialCart = await Cart.findOne({ userId: user.id }).select("updatedAt").lean();
+    const initialVersion = getCartVersion(initialCart);
+    const staleItem = pendingDocs.find(
+        (c) => c.cartSnapshotVersion && c.cartSnapshotVersion !== initialVersion
+    );
+    if (staleItem) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "CONFIRMATION_STALE",
+                message: "Your cart changed since those confirmations were created. Please send the request again.",
+            }),
+        };
+    }
+
+    // Prevalidate ALL items (live price, availability, stock) before ANY claim/mutation
+    const priceChanges = [];
+    const stockErrors = [];
+    for (const doc of pendingDocs) {
+        const check = await prevalidateConfirmation(doc);
+        if (!check.ok) {
+            if (check.code === "PRICE_CHANGED") {
+                priceChanges.push(check.priceChange);
+            } else {
+                stockErrors.push(check.error);
+            }
+        }
+    }
+
+    if (priceChanges.length > 0) {
+        await AgentConfirmation.updateMany(
+            { userId: user.id, proposalId, status: "pending" },
+            { $set: { status: "cancelled" } }
+        );
+        const detail = priceChanges
+            .map((p) => `${p.productName}: ₹${p.previousPrice} → ₹${p.currentPrice}`)
+            .join(", ");
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "PRICE_CHANGED",
+                priceChanges,
+                message: `Prices changed (${detail}). This proposal was cancelled — please review and confirm a fresh order.`,
+            }),
+        };
+    }
+
+    if (stockErrors.length > 0) {
+        return {
+            statusCode: 409,
+            body: formatAgentResponse({
+                state,
+                success: false,
+                status: "failed",
+                code: "INSUFFICIENT_STOCK",
+                message: stockErrors.join(" "),
+            }),
+        };
+    }
+
+    // Atomically claim each confirmation now that all prevalidations passed
     const claimed = [];
     const skipped = [];
-
-    for (const confirmationId of uniqueIds) {
-        const doc = await AgentConfirmation.findOneAndUpdate(
+    for (const doc of pendingDocs) {
+        const claimedDoc = await AgentConfirmation.findOneAndUpdate(
             {
-                confirmationId,
+                confirmationId: doc.confirmationId,
                 userId: user.id,
+                proposalId,
                 status: "pending",
                 expiresAt: { $gt: new Date() },
             },
             { $set: { status: "consumed" } },
             { returnDocument: "after" }
         ).lean();
-
-        if (!doc) {
-            skipped.push({ confirmationId, reason: "Expired or already used." });
+        if (!claimedDoc) {
+            skipped.push({ confirmationId: doc.confirmationId, reason: "Expired or already used." });
         } else {
-            claimed.push(doc);
+            claimed.push(claimedDoc);
         }
     }
 
@@ -211,25 +471,6 @@ async function executeConfirmedBatch({ confirmationIds, user, requestId, configO
                 status: "failed",
                 code: "CONFIRMATION_INVALID",
                 message: "Those confirmations have expired or were already used.",
-            }),
-        };
-    }
-
-    // Check cart staleness against the cart state BEFORE executing the batch
-    const initialCart = await Cart.findOne({ userId: user.id }).select("updatedAt").lean();
-    const initialVersion = getCartVersion(initialCart);
-    const staleItem = claimed.find(
-        (c) => c.cartSnapshotVersion && c.cartSnapshotVersion !== initialVersion
-    );
-    if (staleItem) {
-        return {
-            statusCode: 409,
-            body: formatAgentResponse({
-                state,
-                success: false,
-                status: "failed",
-                code: "CONFIRMATION_STALE",
-                message: "Your cart changed since those confirmations were created. Please send the request again.",
             }),
         };
     }

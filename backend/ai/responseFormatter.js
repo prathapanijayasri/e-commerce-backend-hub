@@ -26,6 +26,7 @@ function formatAgentResponse({
     status = "complete",
     message,
     code,
+    priceChanges,
 }) {
     const safeMessage =
         typeof message === "string" && message.trim().length > 0
@@ -60,6 +61,7 @@ function formatAgentResponse({
         confirmation: state.pendingConfirmation || pendingList[0] || null,
         pendingConfirmations: pendingList,
         ...(code ? { code } : {}),
+        ...(Array.isArray(priceChanges) && priceChanges.length > 0 ? { priceChanges } : {}),
     };
 }
 

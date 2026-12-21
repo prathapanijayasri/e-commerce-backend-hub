@@ -37,13 +37,22 @@ export interface VoiceAction {
   label?: string;
 }
 
+export interface VoicePriceChange {
+  productCode: string;
+  productName: string;
+  previousPrice: number;
+  currentPrice: number;
+}
+
 export interface VoicePendingConfirmation {
   confirmationId: string;
+  proposalId?: string | null;
   toolName: "addToCart" | "updateCart" | "removeFromCart" | string;
   summary: string;
   productName?: string;
   quantity?: number;
   unitPrice?: number;
+  unitPriceMinor?: number | null;
   subtotal?: number;
   available?: boolean;
   stockCount?: number;

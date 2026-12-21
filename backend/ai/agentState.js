@@ -32,6 +32,7 @@ function createAgentState({ requestId, user, messages, config, inputSource = "te
 
     return {
         requestId: requestId || createRequestId(),
+        proposalId: `prop-${crypto.randomBytes(8).toString("hex")}`,
         actorKey,
         inputSource: safeInputSource,
         user: user || null,

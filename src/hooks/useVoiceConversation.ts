@@ -10,6 +10,7 @@ import {
   VoiceLocale,
   VoiceMessage,
   VoicePendingConfirmation,
+  VoicePriceChange,
   VoiceStatus,
 } from "@/types/voice";
 import { useSpeechRecognition } from "./useSpeechRecognition";
@@ -35,6 +36,7 @@ interface AgentVoiceResponse {
   confirmation?: VoicePendingConfirmation | null;
   pendingConfirmations?: VoicePendingConfirmation[];
   code?: string;
+  priceChanges?: VoicePriceChange[];
 }
 
 function makeMessageId(prefix: string): string {
@@ -360,7 +362,13 @@ export function useVoiceConversation(products: Product[] = []) {
         appendMessage({ id: makeMessageId("ast"), role: "assistant", content: reply, timestamp: Date.now() });
         toast.success(reply);
       } else {
-        const errMsg = data.message || data.reply || "Could not confirm that action.";
+        let errMsg = data.message || data.reply || "Could not confirm that action.";
+        if (data.code === "PRICE_CHANGED" && Array.isArray(data.priceChanges) && data.priceChanges.length > 0) {
+          const detail = data.priceChanges
+            .map((p) => `${p.productName}: ₹${p.previousPrice} → ₹${p.currentPrice}`)
+            .join(", ");
+          errMsg = `Price updated (${detail}). Your previous proposal was cancelled — please submit your order again to confirm the new price.`;
+        }
         setLastError(errMsg);
         setStatus("error");
         appendMessage({ id: makeMessageId("err"), role: "assistant", content: errMsg, isError: true, timestamp: Date.now() });
