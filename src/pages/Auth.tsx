@@ -49,6 +49,9 @@ const Auth = () => {
 
       if (isLogin) {
         localStorage.setItem("token", data.token);
+        if (data.user?.id) {
+          localStorage.setItem("sip_and_soothe_user_id", String(data.user.id));
+        }
         await syncCartAfterLogin();
         toast.success("Login successful");
         navigate("/");

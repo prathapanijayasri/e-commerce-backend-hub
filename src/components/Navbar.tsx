@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ShoppingCart, Menu, X, User, LogOut } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "@/context/CartContext";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ const Navbar = () => {
   const { itemCount, resetCartOnLogout } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isLoggedIn = !!localStorage.getItem("token");
 
   const navLinks = [
@@ -25,7 +27,12 @@ const Navbar = () => {
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("sip_and_soothe_user_id");
     resetCartOnLogout();
+    void queryClient.cancelQueries({ queryKey: ["recommendations"] });
+    void queryClient.cancelQueries({ queryKey: ["preferences"] });
+    queryClient.removeQueries({ queryKey: ["recommendations"] });
+    queryClient.removeQueries({ queryKey: ["preferences"] });
     toast.success("Logged out successfully");
     navigate("/auth");
     setMobileOpen(false);
@@ -75,16 +82,26 @@ const Navbar = () => {
             </li>
           ))}
 
-          {/* My Orders — only when logged in */}
+          {/* My Orders & Preferences — only when logged in */}
           {isLoggedIn && (
-            <li>
-              <Link
-                to="/my-orders"
-                className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
-              >
-                📦 My Orders
-              </Link>
-            </li>
+            <>
+              <li>
+                <Link
+                  to="/my-orders"
+                  className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+                >
+                  📦 My Orders
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/preferences"
+                  className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+                >
+                  ✨ Preferences
+                </Link>
+              </li>
+            </>
           )}
         </ul>
 

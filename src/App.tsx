@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import Checkout from "./pages/Checkout";
 import MyOrders from "./pages/MyOrders";
+import Preferences from "./pages/Preferences";
 import NotFound from "./pages/NotFound";
 import ChatBot from "./components/ChatBot";   // 👈 1. add this import
 
@@ -27,6 +28,7 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/my-orders" element={<MyOrders />} />
+            <Route path="/preferences" element={<Preferences />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
 

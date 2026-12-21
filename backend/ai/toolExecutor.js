@@ -172,6 +172,12 @@ function argsMatchCustomerMessage(toolName, args, message) {
     return true;
 }
 
+function isHistoryOptOutMessage(message) {
+    return /\b(don'?t|do not|without|ignore|skip|exclude)\b[^.!?]{0,30}\b(previous orders|order history|past orders|history)\b/i.test(
+        String(message || "")
+    );
+}
+
 /**
  * Executes a single tool call requested by Gemini (or confirmed via button).
  * Wraps cart mutations + AgentMutationReceipt recording inside a MongoDB
@@ -253,6 +259,25 @@ async function executeToolCall({
     }
 
     const args = parsed.data;
+
+    // Request-wide privacy enforcement: block private history tools AND force useHistory=false
+    if (isHistoryOptOutMessage(state.latestUserMessage)) {
+        if (def.name === "getOrderHistory" || def.name === "getOrderStatus") {
+            state.toolExecutions.push({
+                tool: def.name,
+                status: "history_opted_out",
+                durationMs: Date.now() - startedAt,
+            });
+            return {
+                ok: false,
+                code: "HISTORY_OPTED_OUT",
+                error: "Order history is excluded for this request per your privacy instruction.",
+            };
+        }
+        if (def.name === "recommendDrink") {
+            args.useHistory = false;
+        }
+    }
 
     // Strict budget detection: "under ₹300" / "below 300" / "less than 300" excludes ₹300
     const usesStrictBudget = /\b(under|below|less than|cheaper than)\s*(?:₹|rs\.?|inr)?\s*\d+/i.test(

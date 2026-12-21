@@ -1,5 +1,6 @@
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
+import RecommendationsSection from "@/components/RecommendationsSection";
 import MenuSection from "@/components/MenuSection";
 import CartSection from "@/components/CartSection";
 import AboutSection from "@/components/AboutSection";
@@ -11,6 +12,7 @@ const Index = () => {
     <div className="min-h-screen bg-gradient-coffee">
       <Navbar />
       <HeroSection />
+      <RecommendationsSection />
       <MenuSection />
       <CartSection />
       <AboutSection />

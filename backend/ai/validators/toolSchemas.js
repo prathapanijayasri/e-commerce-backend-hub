@@ -36,12 +36,15 @@ const TOOL_SCHEMAS = {
 
     recommendDrink: z.object({
         mood: z.string().trim().max(100).optional(),
+        category: z.string().trim().max(60).optional(),
         budget: z.number().finite().nonnegative().max(100000).optional(),
         budgetExclusive: z.boolean().optional().default(false),
         temperature: z.enum(["hot", "cold"]).optional(),
         flavor: z.string().trim().max(60).optional(),
         dietary: z.string().trim().max(60).optional(),
         caffeine: z.enum(["none", "low", "medium", "high"]).optional(),
+        useHistory: z.boolean().optional().default(true),
+        excludeUsual: z.boolean().optional().default(false),
         limit: z.number().int().min(1).max(5).optional().default(3),
     }),
 
