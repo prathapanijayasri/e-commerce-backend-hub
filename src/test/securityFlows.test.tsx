@@ -67,21 +67,24 @@ describe("Checkout, Auth Expiry, and AI Chat Security Flows", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <MemoryRouter initialEntries={["/checkout"]}>
-        <CartProvider>
-          <SeedCart>
-            <Routes>
-              <Route path="/checkout" element={<Checkout />} />
-              <Route path="/auth" element={<div>Auth Page</div>} />
-            </Routes>
-          </SeedCart>
-        </CartProvider>
-      </MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/checkout"]}>
+          <CartProvider>
+            <SeedCart>
+              <Routes>
+                <Route path="/checkout" element={<Checkout />} />
+                <Route path="/auth" element={<div>Auth Page</div>} />
+              </Routes>
+            </SeedCart>
+          </CartProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
     );
 
-    expect(await screen.findByText(/Demo Mode/i)).toBeInTheDocument();
-    expect(screen.getByText(/Payment Disabled in Demo/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Demo Mode · No Real Payment/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/demo_unpaid/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByAltText(/UPI QR Code/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Place Demo Order/i }));

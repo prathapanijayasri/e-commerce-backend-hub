@@ -108,8 +108,37 @@ const orderSchema = new mongoose.Schema(
         },
         paymentStatus: {
             type: String,
-            enum: ["demo_unpaid", "pending", "paid", "failed"],
+            enum: [
+                "demo_unpaid",
+                "pending",
+                "paid",
+                "test_paid",
+                "test_refund_pending",
+                "test_partially_refunded",
+                "test_refunded",
+                "failed",
+            ],
             default: "demo_unpaid",
+        },
+        paymentMode: {
+            type: String,
+            enum: ["demo", "test", "live", null],
+            default: null,
+        },
+        paymentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Payment",
+            default: null,
+        },
+        providerOrderId: {
+            type: String,
+            trim: true,
+            default: null,
+        },
+        providerPaymentId: {
+            type: String,
+            trim: true,
+            default: null,
         },
         inventoryPool: {
             type: String,
@@ -151,6 +180,12 @@ orderSchema.index({ orderNumber: 1 }, { unique: true, sparse: true });
 orderSchema.index(
     { userId: 1, idempotencyKey: 1 },
     { unique: true, sparse: true }
+);
+
+// Prevent one provider payment from finalizing multiple commerce orders
+orderSchema.index(
+    { providerPaymentId: 1 },
+    { unique: true, partialFilterExpression: { providerPaymentId: { $type: "string" } } }
 );
 
 module.exports = mongoose.model("Order", orderSchema);

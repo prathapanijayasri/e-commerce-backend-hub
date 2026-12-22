@@ -78,10 +78,33 @@ async function getDashboardOverview({ range = "30d", startDate, endDate } = {}) 
                                 demoOrders: {
                                     $sum: { $cond: [{ $eq: ["$paymentStatus", "demo_unpaid"] }, 1, 0] },
                                 },
+                                testModeOrders: {
+                                    $sum: {
+                                        $cond: [
+                                            { $in: ["$paymentStatus", ["test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded"]] },
+                                            1,
+                                            0,
+                                        ],
+                                    },
+                                },
+                                simulatedTestPaymentValueMinor: {
+                                    $sum: {
+                                        $cond: [
+                                            {
+                                                $and: [
+                                                    { $in: ["$paymentStatus", ["test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded"]] },
+                                                    { $ne: ["$status", "cancelled"] },
+                                                ],
+                                            },
+                                            { $ifNull: ["$totalInMinorUnits", { $multiply: ["$total", 100] }] },
+                                            0,
+                                        ],
+                                    },
+                                },
                                 legacyOrders: {
                                     $sum: {
                                         $cond: [
-                                            { $not: [{ $in: ["$paymentStatus", ["demo_unpaid", "paid", "pending", "failed"]] }] },
+                                            { $not: [{ $in: ["$paymentStatus", ["demo_unpaid", "paid", "test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded", "pending", "failed"]] }] },
                                             1,
                                             0,
                                         ],
@@ -252,6 +275,8 @@ async function getDashboardOverview({ range = "30d", startDate, endDate } = {}) 
         metrics: {
             totalOrders: om.totalOrders,
             demoOrders: om.demoOrders,
+            testModeOrders: om.testModeOrders || 0,
+            simulatedTestPaymentValue: (om.simulatedTestPaymentValueMinor || 0) / 100,
             legacyOrders: om.legacyOrders || 0,
             verifiedPaidOrders: om.verifiedPaidOrders,
             // Demo and unverified legacy orders are strictly excluded from verified revenue

@@ -9,3 +9,8 @@
 - **Residual Privacy Limitation:** These controls reduce differencing risk across API, charts, CSV exports, Gemini tool payloads, and deterministic fallbacks, but do **not** constitute a formal differential privacy guarantee.
 - **CSV formula injection protection:** Leading `=`, `+`, `-`, `@`, `\t`, `\r` cells are prefixed with `'` and RFC 4180 escaped.
 - **Grounded numbers:** Numeric cards come strictly from tool outputs; ungrounded numeric claims in prose trigger deterministic summary fallback.
+
+## Phase 8 Payment Tool Isolation
+
+- Customer AI Barista and Admin AI Analyst tools cannot initiate payments, refunds, or credential changes.
+- Test Mode payment value is never labeled or returned as real verified revenue.

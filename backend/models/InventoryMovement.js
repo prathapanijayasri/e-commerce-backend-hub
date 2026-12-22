@@ -41,6 +41,10 @@ const inventoryMovementSchema = new mongoose.Schema(
             enum: [
                 "order_deduction",
                 "demo_order_deduction",
+                "payment_reservation",
+                "payment_reservation_consumed",
+                "payment_reservation_release",
+                "payment_reservation_expired",
                 "admin_restock",
                 "admin_adjustment",
                 "migration_seed",

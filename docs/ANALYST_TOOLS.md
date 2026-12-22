@@ -12,3 +12,7 @@
 10. `compareBusinessPeriods` — equivalent-duration note, `null` % change on zero baseline
 11. `getFulfillmentInsights` — actual `statusHistory` transition durations (avg & median minutes)
 12. `getCancellationInsights` — explicit denominator, daily trend, product observations (no personal notes)
+
+## Phase 8 Compatibility
+
+- Existing 12 read-only AI Analyst tools remain read-only and exclude Razorpay Test Mode payments (`test_paid` and test refund statuses) from verified real paid revenue.

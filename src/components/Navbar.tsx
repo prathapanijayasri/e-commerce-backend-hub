@@ -35,10 +35,12 @@ const Navbar = () => {
     void queryClient.cancelQueries({ queryKey: ["preferences"] });
     void queryClient.cancelQueries({ queryKey: ["admin"] });
     void queryClient.cancelQueries({ queryKey: ["order-tracking"] });
+    void queryClient.cancelQueries({ queryKey: ["payments"] });
     queryClient.removeQueries({ queryKey: ["recommendations"] });
     queryClient.removeQueries({ queryKey: ["preferences"] });
     queryClient.removeQueries({ queryKey: ["admin"] });
     queryClient.removeQueries({ queryKey: ["order-tracking"] });
+    queryClient.removeQueries({ queryKey: ["payments"] });
     toast.success("Logged out successfully");
     navigate("/auth");
     setMobileOpen(false);

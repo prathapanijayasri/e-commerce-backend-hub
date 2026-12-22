@@ -41,6 +41,8 @@ function serializeAdminOrder(doc) {
     const orderType =
         rawPaymentStatus === "paid"
             ? "paid"
+            : ["test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded"].includes(rawPaymentStatus)
+            ? "test_mode"
             : rawPaymentStatus === "demo_unpaid"
             ? "demo"
             : "legacy";

@@ -176,6 +176,39 @@ async function getBusinessOverview(params = {}) {
                                 ],
                             },
                         },
+                        testModeOrders: {
+                            $sum: {
+                                $cond: [
+                                    {
+                                        $in: [
+                                            "$paymentStatus",
+                                            ["test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded"],
+                                        ],
+                                    },
+                                    1,
+                                    0,
+                                ],
+                            },
+                        },
+                        simulatedTestPaymentValueMinor: {
+                            $sum: {
+                                $cond: [
+                                    {
+                                        $and: [
+                                            {
+                                                $in: [
+                                                    "$paymentStatus",
+                                                    ["test_paid", "test_refund_pending", "test_partially_refunded", "test_refunded"],
+                                                ],
+                                            },
+                                            { $ne: ["$status", "cancelled"] },
+                                        ],
+                                    },
+                                    minorUnitsExpr("$"),
+                                    0,
+                                ],
+                            },
+                        },
                         totalOrderedQuantity: {
                             $sum: {
                                 $cond: [
@@ -274,6 +307,9 @@ async function getBusinessOverview(params = {}) {
             : OVERLAPPING_RANGE_MARKER,
         demoOrderValueMinor: o.demoOrderValueMinor,
         demoOrderValue: o.demoOrderValueMinor / 100,
+        testModeOrders: o.testModeOrders || 0,
+        simulatedTestPaymentValueMinor: o.simulatedTestPaymentValueMinor || 0,
+        simulatedTestPaymentValue: (o.simulatedTestPaymentValueMinor || 0) / 100,
         verifiedPaidRevenueMinor: o.verifiedPaidRevenueMinor,
         verifiedPaidRevenue: o.verifiedPaidRevenueMinor / 100,
         averageDemoOrderValue: avgDemoOrderValue,

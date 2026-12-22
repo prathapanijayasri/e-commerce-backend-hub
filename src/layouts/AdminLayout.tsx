@@ -9,6 +9,7 @@ import {
   Users,
   BarChart3,
   Bot,
+  CreditCard,
   ShieldCheck,
   Settings,
   LogOut,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/admin/products", label: "Products", icon: Coffee },
   { to: "/admin/orders", label: "Orders", icon: ShoppingBag },
+  { to: "/admin/payments", label: "Payments", icon: CreditCard },
   { to: "/admin/inventory", label: "Inventory", icon: Boxes },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
@@ -63,6 +65,8 @@ const AdminShell = () => {
     qc.removeQueries({ queryKey: ["recommendations"] });
     void qc.cancelQueries({ queryKey: ["preferences"] });
     qc.removeQueries({ queryKey: ["preferences"] });
+    void qc.cancelQueries({ queryKey: ["payments"] });
+    qc.removeQueries({ queryKey: ["payments"] });
     localStorage.removeItem("token");
     localStorage.removeItem("sip_and_soothe_user_id");
     navigate("/auth");

@@ -16,12 +16,14 @@ import NotFound from "./pages/NotFound";
 // Lazy-load AI Barista widget so it never blocks initial storefront paint
 const ChatBot = lazy(() => import("./components/ChatBot"));
 const OrderTracking = lazy(() => import("./pages/OrderTracking"));
+const PaymentStatus = lazy(() => import("./pages/PaymentStatus"));
 
 // Lazy-loaded admin portal so storefront bundle stays lean
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
 const AdminProducts = lazy(() => import("./pages/admin/Products"));
 const AdminOrders = lazy(() => import("./pages/admin/Orders"));
+const AdminPayments = lazy(() => import("./pages/admin/Payments"));
 const AdminInventory = lazy(() => import("./pages/admin/Inventory"));
 const AdminCustomers = lazy(() => import("./pages/admin/Customers"));
 const AdminAnalytics = lazy(() => import("./pages/admin/Analytics"));
@@ -59,6 +61,14 @@ const App = () => (
               }
             />
             <Route path="/preferences" element={<Preferences />} />
+            <Route
+              path="/payment/status/:paymentId"
+              element={
+                <Suspense fallback={<AdminFallback />}>
+                  <PaymentStatus />
+                </Suspense>
+              }
+            />
 
             <Route
               path="/admin"
@@ -71,6 +81,7 @@ const App = () => (
               <Route index element={<AdminDashboard />} />
               <Route path="products" element={<AdminProducts />} />
               <Route path="orders" element={<AdminOrders />} />
+              <Route path="payments" element={<AdminPayments />} />
               <Route path="inventory" element={<AdminInventory />} />
               <Route path="customers" element={<AdminCustomers />} />
               <Route path="analytics" element={<AdminAnalytics />} />

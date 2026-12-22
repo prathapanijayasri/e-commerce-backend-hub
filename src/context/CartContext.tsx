@@ -204,6 +204,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setSyncError(null);
           return;
         }
+        if (res.status === 401) {
+          localStorage.removeItem("token");
+          setSyncError("Session expired. Please sign in again before checkout.");
+          return;
+        }
         setSyncError("Unable to sync your cart right now. Please retry before checkout.");
         return;
       }

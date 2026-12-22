@@ -16,7 +16,16 @@ interface OrderRecord {
     status?: string;
     items: OrderItemRecord[];
     total: number;
-    paymentStatus?: "demo_unpaid" | "pending" | "paid" | "failed";
+    paymentStatus?:
+        | "demo_unpaid"
+        | "pending"
+        | "paid"
+        | "test_paid"
+        | "test_refund_pending"
+        | "test_partially_refunded"
+        | "test_refunded"
+        | "failed";
+    paymentId?: string | null;
     createdAt: string;
 }
 
@@ -130,9 +139,17 @@ const MyOrders = () => {
                                             <span className="inline-block px-2 py-0.5 rounded-full text-xs bg-gold/20 text-gold border border-gold/30">
                                                 {order.paymentStatus === "paid"
                                                     ? "Paid"
+                                                    : order.paymentStatus === "test_paid"
+                                                    ? "Razorpay Test Mode — simulated payment verified"
+                                                    : order.paymentStatus === "test_refund_pending"
+                                                    ? "Test refund pending"
+                                                    : order.paymentStatus === "test_partially_refunded"
+                                                    ? "Test partially refunded"
+                                                    : order.paymentStatus === "test_refunded"
+                                                    ? "Test refund completed"
                                                     : order.paymentStatus === "demo_unpaid"
-                                                    ? "Demo · Unpaid"
-                                                    : "Payment Unverified"}
+                                                    ? "Demo order — unpaid"
+                                                    : "Payment status unavailable"}
                                             </span>
                                             <Link
                                                 to={`/orders/${order._id}/track`}

@@ -24,6 +24,11 @@ const { listCustomers, getCustomerDetails } = require("../services/admin/custome
 const { getAnalytics } = require("../services/admin/analyticsService");
 const { recordAuditLog, listAuditLogs } = require("../services/admin/auditService");
 const { createAdminAnalystRoutes } = require("./adminAnalystRoutes");
+const Payment = require("../models/Payment");
+const { serializePayment } = require("../services/payments/paymentOrderService");
+const { reconcilePaymentById } = require("../services/payments/paymentReconciliationService");
+const { initiateTestRefund } = require("../services/payments/paymentRefundService");
+const { RazorpayTestClient } = require("../services/payments/razorpayClient");
 
 const router = express.Router();
 
@@ -624,11 +629,129 @@ router.get("/audit-logs", async (req, res, next) => {
     }
 });
 
+const testRefundSchema = z.object({
+    amountInMinorUnits: z.number().int().positive().optional(),
+    reason: z.string().trim().max(240).optional().default(""),
+    refundKey: z.string().trim().min(4).max(128).optional(),
+    confirmTestRefund: z.literal(true),
+});
+
+function attachAdminPaymentRoutes(targetRouter, { paymentClient } = {}) {
+    const client = paymentClient || new RazorpayTestClient();
+
+    targetRouter.get("/payments", async (req, res, next) => {
+        try {
+            const filter = {};
+            if (req.query.status && req.query.status !== "all") {
+                filter.status = String(req.query.status);
+            }
+            const page = Math.max(Number(req.query.page) || 1, 1);
+            const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+            const skip = (page - 1) * limit;
+
+            const [docs, total, agg] = await Promise.all([
+                Payment.find(filter)
+                    .sort({ createdAt: -1 })
+                    .skip(skip)
+                    .limit(limit)
+                    .populate("orderId", "orderNumber status")
+                    .populate("reservationId", "status expiresAt")
+                    .lean(),
+                Payment.countDocuments(filter),
+                Payment.aggregate([
+                    {
+                        $group: {
+                            _id: null,
+                            attempts: { $sum: 1 },
+                            capturedCount: {
+                                $sum: {
+                                    $cond: [
+                                        { $in: ["$status", ["captured", "refund_pending", "partially_refunded", "refunded"]] },
+                                        1,
+                                        0,
+                                    ],
+                                },
+                            },
+                            failedCount: { $sum: { $cond: [{ $eq: ["$status", "failed"] }, 1, 0] } },
+                            capturedMinor: {
+                                $sum: {
+                                    $cond: [
+                                        { $in: ["$status", ["captured", "refund_pending", "partially_refunded", "refunded"]] },
+                                        "$amountInMinorUnits",
+                                        0,
+                                    ],
+                                },
+                            },
+                            refundedMinor: { $sum: { $ifNull: ["$refundedAmountInMinorUnits", 0] } },
+                        },
+                    },
+                ]),
+            ]);
+
+            const s = agg[0] || { attempts: 0, capturedCount: 0, failedCount: 0, capturedMinor: 0, refundedMinor: 0 };
+            return res.status(200).json({
+                summary: {
+                    attempts: s.attempts,
+                    capturedCount: s.capturedCount,
+                    failedCount: s.failedCount,
+                    simulatedCapturedValue: s.capturedMinor / 100,
+                    simulatedRefundedValue: s.refundedMinor / 100,
+                    netSimulatedValue: (s.capturedMinor - s.refundedMinor) / 100,
+                    verifiedRealPaidRevenue: 0,
+                },
+                items: docs.map((d) => ({
+                    ...serializePayment(d, d.orderId && typeof d.orderId === "object" ? d.orderId : null),
+                    reservationStatus:
+                        d.reservationId && typeof d.reservationId === "object" ? d.reservationId.status : null,
+                })),
+                pagination: { page, limit, total, totalPages: Math.max(Math.ceil(total / limit), 1) },
+            });
+        } catch (err) {
+            return next(err);
+        }
+    });
+
+    targetRouter.post("/payments/:id/reconcile", async (req, res, next) => {
+        try {
+            const outcome = await reconcilePaymentById({
+                paymentId: req.params.id,
+                client,
+                reason: "admin_reconcile",
+            });
+            return res.status(200).json(outcome);
+        } catch (err) {
+            return next(err);
+        }
+    });
+
+    targetRouter.post("/payments/:id/refund", validateBody(testRefundSchema), async (req, res, next) => {
+        try {
+            const refundKey =
+                req.header("Idempotency-Key")?.trim() ||
+                req.body.refundKey ||
+                `ref-${crypto.randomBytes(6).toString("hex")}`;
+            const outcome = await initiateTestRefund({
+                paymentId: req.params.id,
+                amountInMinorUnits: req.body.amountInMinorUnits,
+                reason: req.body.reason,
+                refundKey,
+                actor: req.user,
+                requestId: req.adminRequestId,
+                client,
+            });
+            return res.status(outcome.idempotentReplay ? 200 : 201).json(outcome);
+        } catch (err) {
+            return next(err);
+        }
+    });
+}
+
 // Phase 9 — Read-only AI Business Analyst & CSV Export routes
 router.use(createAdminAnalystRoutes());
+attachAdminPaymentRoutes(router);
 
 function createAdminRoutes(options = {}) {
-    if (!options.analystAiClient) return router;
+    if (!options.analystAiClient && !options.paymentClient) return router;
     const customRouter = express.Router();
     customRouter.use((req, res, next) => {
         res.set("Cache-Control", "private, no-store");
@@ -636,7 +759,12 @@ function createAdminRoutes(options = {}) {
         return next();
     });
     customRouter.use(verifyToken, requireAdmin);
-    customRouter.use(createAdminAnalystRoutes({ analystAiClient: options.analystAiClient }));
+    if (options.analystAiClient) {
+        customRouter.use(createAdminAnalystRoutes({ analystAiClient: options.analystAiClient }));
+    }
+    if (options.paymentClient) {
+        attachAdminPaymentRoutes(customRouter, { paymentClient: options.paymentClient });
+    }
     customRouter.use(router);
     return customRouter;
 }

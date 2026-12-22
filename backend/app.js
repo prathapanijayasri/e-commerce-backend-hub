@@ -14,6 +14,8 @@ const productRoutes = require("./routes/productRoutes");
 const preferenceRoutes = require("./routes/preferenceRoutes");
 const recommendationRoutes = require("./routes/recommendationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const { createPaymentRoutes } = require("./routes/paymentRoutes");
+const { createRazorpayWebhookHandler } = require("./routes/paymentWebhookRoutes");
 const createChatRoutes = require("./routes/chat");
 
 /**
@@ -61,6 +63,15 @@ function createApp(options = {}) {
         })
     );
 
+    // CRITICAL: Register Razorpay raw-body webhook BEFORE global express.json()
+    app.post(
+        "/api/payments/webhook/razorpay",
+        ...createRazorpayWebhookHandler({
+            paymentClient: options.paymentClient,
+            paymentConfigOverride: options.paymentConfigOverride,
+        })
+    );
+
     // Body size limit to defend against oversized payload DoS
     app.use(express.json({ limit: "100kb" }));
 
@@ -96,7 +107,20 @@ function createApp(options = {}) {
     app.use("/api/products", productRoutes);
     app.use("/api/preferences", preferenceRoutes);
     app.use("/api/recommendations", recommendationRoutes);
-    app.use("/api/admin", adminRoutes.createAdminRoutes({ analystAiClient: options.analystAiClient }));
+    app.use(
+        "/api/admin",
+        adminRoutes.createAdminRoutes({
+            analystAiClient: options.analystAiClient,
+            paymentClient: options.paymentClient,
+        })
+    );
+    app.use(
+        "/api/payments",
+        createPaymentRoutes({
+            paymentClient: options.paymentClient,
+            paymentConfigOverride: options.paymentConfigOverride,
+        })
+    );
     app.use(
         "/api/chat",
         createChatRoutes({
@@ -108,6 +132,11 @@ function createApp(options = {}) {
             maxMessageLength: options.maxMessageLength || env.ai.maxMessageLength,
         })
     );
+
+    // Development-only extension hook (never executed in production)
+    if (process.env.NODE_ENV !== "production" && typeof options.beforeNotFound === "function") {
+        options.beforeNotFound(app);
+    }
 
     // 404 & centralized error handler
     app.use(notFoundHandler);
