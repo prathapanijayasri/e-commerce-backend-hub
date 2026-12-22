@@ -13,18 +13,23 @@ const Orders = () => {
   const ordersQuery = useAdminOrders({ search, status, orderType, limit: 50 });
   const updateStatusMutation = useAdminUpdateOrderStatus();
 
-  const handleTransition = async (orderId: string, nextStatus: string) => {
+  const handleTransition = async (order: AdminOrderItem, nextStatus: string) => {
     try {
       const updated = await updateStatusMutation.mutateAsync({
-        id: orderId,
+        id: order._id,
         status: nextStatus,
         note: `Updated to ${nextStatus} via admin portal`,
+        expectedStatusVersion: order.statusVersion,
       });
-      if (selectedOrder?._id === orderId) {
+      if (selectedOrder?._id === order._id) {
         setSelectedOrder(updated);
       }
       toast.success(`Order updated to ${nextStatus.replace(/_/g, " ")}.`);
     } catch (err) {
+      const statusCode = (err as { status?: number })?.status;
+      if (statusCode === 409) {
+        void ordersQuery.refetch();
+      }
       toast.error((err as Error).message || "Could not update order status.");
     }
   };
@@ -153,7 +158,7 @@ const Orders = () => {
                           key={next}
                           type="button"
                           disabled={updateStatusMutation.isPending}
-                          onClick={() => void handleTransition(o._id, next)}
+                          onClick={() => void handleTransition(o, next)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-medium capitalize ${
                             next === "cancelled"
                               ? "bg-destructive/15 text-destructive"

@@ -12,6 +12,8 @@ interface OrderItemRecord {
 
 interface OrderRecord {
     _id: string;
+    orderNumber?: string;
+    status?: string;
     items: OrderItemRecord[];
     total: number;
     paymentStatus?: "demo_unpaid" | "pending" | "paid" | "failed";
@@ -124,13 +126,21 @@ const MyOrders = () => {
                                                 order.createdAt
                                             ).toLocaleString()}
                                         </p>
-                                        <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs bg-gold/20 text-gold border border-gold/30">
-                                            {order.paymentStatus === "paid"
-                                                ? "Paid"
-                                                : order.paymentStatus === "demo_unpaid"
-                                                ? "Demo · Unpaid"
-                                                : "Payment Unverified"}
-                                        </span>
+                                        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                                            <span className="inline-block px-2 py-0.5 rounded-full text-xs bg-gold/20 text-gold border border-gold/30">
+                                                {order.paymentStatus === "paid"
+                                                    ? "Paid"
+                                                    : order.paymentStatus === "demo_unpaid"
+                                                    ? "Demo · Unpaid"
+                                                    : "Payment Unverified"}
+                                            </span>
+                                            <Link
+                                                to={`/orders/${order._id}/track`}
+                                                className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-gold text-primary-foreground hover:opacity-90"
+                                            >
+                                                {order.status ? "Track Order" : "View Details"}
+                                            </Link>
+                                        </div>
                                     </div>
                                 </div>
 

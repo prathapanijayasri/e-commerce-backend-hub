@@ -9,6 +9,7 @@ const { verifyToken } = require("../middleware/auth");
 const { validateBody } = require("../middleware/validate");
 const { getProductsByCodes, resolveProductCode } = require("../services/productService");
 const { deductOrderInventoryTransactional } = require("../services/inventoryService");
+const { getOrderTrackingSnapshot } = require("../services/orderTrackingService");
 
 const router = express.Router();
 
@@ -175,6 +176,7 @@ router.post("/", verifyToken, validateBody(createOrderSchema), async (req, res, 
                     paymentStatus: "demo_unpaid",
                     inventoryPool,
                     status: "placed",
+                    statusVersion: 1,
                     statusHistory: [
                         {
                             status: "placed",
@@ -249,6 +251,34 @@ router.get("/my-orders", verifyToken, async (req, res, next) => {
             .lean();
 
         return res.status(200).json(orders);
+    } catch (err) {
+        return next(err);
+    }
+});
+
+// GET /api/orders/:orderId/tracking — Authoritative, customer-safe order tracking snapshot
+router.get("/:orderId/tracking", verifyToken, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+        const snapshot = await getOrderTrackingSnapshot({
+            orderId: req.params.orderId,
+            user: req.user,
+        });
+        return res.status(200).json(snapshot);
+    } catch (err) {
+        return next(err);
+    }
+});
+
+// GET /api/orders/:orderId — Alias returning the same minimal customer-safe order snapshot
+router.get("/:orderId", verifyToken, async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    try {
+        const snapshot = await getOrderTrackingSnapshot({
+            orderId: req.params.orderId,
+            user: req.user,
+        });
+        return res.status(200).json(snapshot);
     } catch (err) {
         return next(err);
     }

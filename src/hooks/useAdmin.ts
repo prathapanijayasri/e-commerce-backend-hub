@@ -227,6 +227,7 @@ export interface AdminOrderItem {
   paymentStatus: string;
   inventoryPool: string;
   status: string;
+  statusVersion?: number;
   allowedNextStatuses: string[];
   restockedAt: string | null;
   statusHistory: Array<{ status: string; changedAt: string; note?: string }>;
@@ -248,10 +249,24 @@ export function useAdminOrders(params: { search?: string; status?: string; order
 export function useAdminUpdateOrderStatus() {
   const invalidate = useInvalidateAdminScopes();
   return useMutation({
-    mutationFn: ({ id, status, note }: { id: string; status: string; note?: string }) =>
+    mutationFn: ({
+      id,
+      status,
+      note,
+      expectedStatusVersion,
+    }: {
+      id: string;
+      status: string;
+      note?: string;
+      expectedStatusVersion?: number;
+    }) =>
       adminFetch<AdminOrderItem>(`/api/admin/orders/${encodeURIComponent(id)}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status, note }),
+        body: JSON.stringify({
+          status,
+          note,
+          ...(typeof expectedStatusVersion === "number" ? { expectedStatusVersion } : {}),
+        }),
       }),
     onSuccess: () => invalidate(["orders", "inventory", "dashboard", "analytics", "audit-logs"], false),
   });

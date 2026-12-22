@@ -3,6 +3,7 @@ const Order = require("../../models/Order");
 const { AppError } = require("../../middleware/errorHandler");
 const { adjustProductStock } = require("../inventoryService");
 const { recordAuditLog } = require("./auditService");
+const { emitOrderStatusUpdated } = require("../../realtime/orderEvents");
 
 /**
  * Explicit fulfillment state machine compatible with existing order records.
@@ -95,6 +96,7 @@ function serializeAdminOrder(doc) {
         paymentStatus,
         inventoryPool: doc.inventoryPool || "unknown",
         status,
+        statusVersion: typeof doc.statusVersion === "number" && doc.statusVersion >= 1 ? doc.statusVersion : 1,
         allowedNextStatuses: rawStatus ? ALLOWED_STATUS_TRANSITIONS[rawStatus] || [] : [],
         restockedAt: doc.restockedAt || null,
         statusHistory: Array.isArray(doc.statusHistory) ? doc.statusHistory : [],
@@ -206,12 +208,13 @@ async function getAdminOrderById(id) {
  * Cancellation atomically restores previously deducted stock (demo or merchant)
  * EXACTLY ONCE using restockedAt guard and records InventoryMovement + AdminAuditLog.
  */
-async function updateOrderStatus({ orderId, nextStatus, note = "", actorId, requestId = "" }) {
+async function updateOrderStatus({ orderId, nextStatus, note = "", actorId, requestId = "", expectedStatusVersion }) {
     if (!mongoose.Types.ObjectId.isValid(orderId)) {
         throw new AppError(404, "Order not found.", "ORDER_NOT_FOUND");
     }
 
     const session = await mongoose.startSession();
+    let eventPayload = null;
     try {
         let updatedDoc = null;
         await session.withTransaction(async () => {
@@ -229,6 +232,15 @@ async function updateOrderStatus({ orderId, nextStatus, note = "", actorId, requ
                 );
             }
 
+            const currentVersion = typeof order.statusVersion === "number" && order.statusVersion >= 1 ? order.statusVersion : 1;
+            if (typeof expectedStatusVersion === "number" && expectedStatusVersion !== currentVersion) {
+                throw new AppError(
+                    409,
+                    "Order was updated by another administrator. Please refresh and try again.",
+                    "STATUS_CONFLICT"
+                );
+            }
+
             const allowed = ALLOWED_STATUS_TRANSITIONS[order.status] || [];
             if (!allowed.includes(nextStatus)) {
                 throw new AppError(
@@ -239,10 +251,14 @@ async function updateOrderStatus({ orderId, nextStatus, note = "", actorId, requ
             }
 
             const previousStatus = order.status;
+            const nextVersion = currentVersion + 1;
+            const changedAt = new Date();
+
             order.status = nextStatus;
+            order.statusVersion = nextVersion;
             order.statusHistory.push({
                 status: nextStatus,
-                changedAt: new Date(),
+                changedAt,
                 note: String(note || "").slice(0, 300),
                 actorId,
             });
@@ -280,16 +296,31 @@ async function updateOrderStatus({ orderId, nextStatus, note = "", actorId, requ
                 action: nextStatus === "cancelled" ? "order.cancelled" : "order.status_updated",
                 entityType: "order",
                 entityId: order._id.toString(),
-                before: { status: previousStatus },
+                before: { status: previousStatus, statusVersion: currentVersion },
                 after: {
                     status: nextStatus,
+                    statusVersion: nextVersion,
                     ...(restockedItems.length > 0 ? { restockedCount: restockedItems.length } : {}),
                 },
                 reason: note,
                 requestId,
                 session,
             });
+
+            eventPayload = {
+                orderId: order._id.toString(),
+                orderNumber: order.orderNumber || order._id.toString().slice(-8).toUpperCase(),
+                previousStatus,
+                status: nextStatus,
+                statusVersion: nextVersion,
+                occurredAt: changedAt.toISOString(),
+            };
         });
+
+        // Emit ONLY AFTER transaction successfully committed!
+        if (eventPayload) {
+            emitOrderStatusUpdated(eventPayload);
+        }
 
         const populated = await Order.findById(updatedDoc._id).populate("userId", "name email").lean();
         return serializeAdminOrder(populated);

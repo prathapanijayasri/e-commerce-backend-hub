@@ -123,6 +123,7 @@ const stockAdjustmentSchema = z.object({
 const orderStatusSchema = z.object({
     status: z.enum(["placed", "confirmed", "preparing", "ready_for_pickup", "completed", "cancelled"]),
     note: z.string().trim().max(300).optional().default(""),
+    expectedStatusVersion: z.number().int().min(1).optional(),
 });
 
 // GET /api/admin/me — current administrator summary (no secrets or env vars)
@@ -555,6 +556,7 @@ router.patch("/orders/:id/status", validateBody(orderStatusSchema), async (req, 
             note: req.body.note,
             actorId: req.user.id,
             requestId: req.adminRequestId,
+            expectedStatusVersion: req.body.expectedStatusVersion,
         });
         return res.status(200).json(updated);
     } catch (err) {

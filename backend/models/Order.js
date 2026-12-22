@@ -121,6 +121,11 @@ const orderSchema = new mongoose.Schema(
             enum: ["placed", "confirmed", "preparing", "ready_for_pickup", "completed", "cancelled"],
             default: "placed",
         },
+        statusVersion: {
+            type: Number,
+            default: 1,
+            min: 1,
+        },
         restockedAt: {
             type: Date,
             default: null,

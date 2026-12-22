@@ -15,6 +15,7 @@ import NotFound from "./pages/NotFound";
 
 // Lazy-load AI Barista widget so it never blocks initial storefront paint
 const ChatBot = lazy(() => import("./components/ChatBot"));
+const OrderTracking = lazy(() => import("./pages/OrderTracking"));
 
 // Lazy-loaded admin portal so storefront bundle stays lean
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
@@ -48,6 +49,14 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/my-orders" element={<MyOrders />} />
+            <Route
+              path="/orders/:orderId/track"
+              element={
+                <Suspense fallback={<AdminFallback />}>
+                  <OrderTracking />
+                </Suspense>
+              }
+            />
             <Route path="/preferences" element={<Preferences />} />
 
             <Route

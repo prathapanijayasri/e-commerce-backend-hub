@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ShoppingCart, Menu, X, User, LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "@/context/CartContext";
+import { disconnectRealtimeSocket } from "@/realtime/socketClient";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -28,13 +29,16 @@ const Navbar = () => {
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("sip_and_soothe_user_id");
+    disconnectRealtimeSocket();
     resetCartOnLogout();
     void queryClient.cancelQueries({ queryKey: ["recommendations"] });
     void queryClient.cancelQueries({ queryKey: ["preferences"] });
     void queryClient.cancelQueries({ queryKey: ["admin"] });
+    void queryClient.cancelQueries({ queryKey: ["order-tracking"] });
     queryClient.removeQueries({ queryKey: ["recommendations"] });
     queryClient.removeQueries({ queryKey: ["preferences"] });
     queryClient.removeQueries({ queryKey: ["admin"] });
+    queryClient.removeQueries({ queryKey: ["order-tracking"] });
     toast.success("Logged out successfully");
     navigate("/auth");
     setMobileOpen(false);
