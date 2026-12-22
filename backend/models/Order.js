@@ -59,6 +59,11 @@ const statusHistorySchema = new mongoose.Schema(
             type: String,
             default: "",
         },
+        actorId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+        },
     },
     { _id: false }
 );
@@ -113,8 +118,12 @@ const orderSchema = new mongoose.Schema(
         },
         status: {
             type: String,
-            enum: ["placed", "preparing", "completed", "cancelled"],
+            enum: ["placed", "confirmed", "preparing", "ready_for_pickup", "completed", "cancelled"],
             default: "placed",
+        },
+        restockedAt: {
+            type: Date,
+            default: null,
         },
         statusHistory: {
             type: [statusHistorySchema],
@@ -126,6 +135,9 @@ const orderSchema = new mongoose.Schema(
 
 // Per-user order history sorted newest-first
 orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ paymentStatus: 1, createdAt: -1 });
 
 // Unique order number for new orders (sparse preserves historical orders)
 orderSchema.index({ orderNumber: 1 }, { unique: true, sparse: true });

@@ -46,7 +46,7 @@ function createAuthRoutes({ authLimiter } = {}) {
         try {
             const { name, email, password } = req.body;
 
-            const existingUser = await User.findOne({ email }).select("_id");
+            const existingUser = await User.findOne({ email }).select("_id").lean();
             if (existingUser) {
                 return res.status(409).json({
                     message: "An account with this email already exists.",
@@ -90,7 +90,7 @@ function createAuthRoutes({ authLimiter } = {}) {
                 });
             }
 
-            const user = await User.findOne({ email }).select("_id name email password role");
+            const user = await User.findOne({ email }).select("_id name email password role").lean();
             if (!user) {
                 return res.status(401).json({
                     message: "Invalid email or password.",

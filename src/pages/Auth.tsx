@@ -52,7 +52,8 @@ const Auth = () => {
         if (data.user?.id) {
           localStorage.setItem("sip_and_soothe_user_id", String(data.user.id));
         }
-        await syncCartAfterLogin();
+        // Sync cart in background so login navigation never waits on extra Atlas RTTs
+        void syncCartAfterLogin();
         toast.success("Login successful");
         navigate("/");
       } else {

@@ -6,7 +6,7 @@ import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 const Checkout = () => {
-  const { items, total, totalInMinorUnits, clearCart, refreshCart, inventoryNote } = useCart();
+  const { items, total, totalInMinorUnits, clearCart, refreshCart, syncCartAfterLogin, inventoryNote, isSyncing, syncError } = useCart();
   const navigate = useNavigate();
   const [user, setUser] = useState<{ token: string } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,7 +30,11 @@ const Checkout = () => {
   }, [navigate]);
 
   const handlePlaceOrder = async () => {
-    if (!user || items.length === 0) return;
+    if (!user || items.length === 0 || isSyncing) return;
+    if (syncError) {
+      toast.error(syncError);
+      return;
+    }
     setPlacing(true);
 
     try {
@@ -158,13 +162,36 @@ const Checkout = () => {
               <p className="text-gold font-semibold text-lg">Estimated Total: ₹{total}</p>
             </div>
 
+            {isSyncing && (
+              <div role="status" className="bg-gold/10 border border-gold/30 rounded-xl px-4 py-3 text-center text-sm text-gold">
+                Syncing your cart… Please wait a moment before placing your order.
+              </div>
+            )}
+
+            {syncError && !isSyncing && (
+              <div role="alert" className="bg-destructive/15 border border-destructive/40 rounded-xl px-4 py-3 text-center text-sm text-destructive space-y-2">
+                <p>{syncError}</p>
+                <button
+                  type="button"
+                  onClick={() => void syncCartAfterLogin()}
+                  className="px-4 py-1.5 rounded-full bg-gold text-primary-foreground text-xs font-semibold"
+                >
+                  Retry Cart Sync
+                </button>
+              </div>
+            )}
+
             {/* Confirm */}
             <button
               onClick={handlePlaceOrder}
-              disabled={placing}
+              disabled={placing || isSyncing || Boolean(syncError)}
               className="w-full py-4 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold text-lg gold-glow hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50"
             >
-              {placing ? "Placing Demo Order..." : "Place Demo Order (No Payment)"}
+              {isSyncing
+                ? "Syncing Cart..."
+                : placing
+                ? "Placing Demo Order..."
+                : "Place Demo Order (No Payment)"}
             </button>
           </div>
         )}

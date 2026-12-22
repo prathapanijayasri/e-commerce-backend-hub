@@ -25,6 +25,9 @@ async function connectDB(mongoUri) {
     cachedPromise = mongoose
         .connect(uri, {
             serverSelectionTimeoutMS: 10000,
+            socketTimeoutMS: 45000,
+            maxPoolSize: 10,
+            minPoolSize: 1,
         })
         .then((m) => m.connection)
         .catch((err) => {

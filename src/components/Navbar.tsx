@@ -31,8 +31,10 @@ const Navbar = () => {
     resetCartOnLogout();
     void queryClient.cancelQueries({ queryKey: ["recommendations"] });
     void queryClient.cancelQueries({ queryKey: ["preferences"] });
+    void queryClient.cancelQueries({ queryKey: ["admin"] });
     queryClient.removeQueries({ queryKey: ["recommendations"] });
     queryClient.removeQueries({ queryKey: ["preferences"] });
+    queryClient.removeQueries({ queryKey: ["admin"] });
     toast.success("Logged out successfully");
     navigate("/auth");
     setMobileOpen(false);

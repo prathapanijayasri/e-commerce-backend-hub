@@ -35,6 +35,8 @@ interface CartContextType {
   totalInMinorUnits: number;
   itemCount: number;
   inventoryNote: string;
+  isSyncing: boolean;
+  syncError: string | null;
 }
 
 const DEFAULT_INVENTORY_NOTE =
@@ -118,7 +120,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return token ? [] : safeReadGuestCart();
   });
   const [inventoryNote, setInventoryNote] = useState(DEFAULT_INVENTORY_NOTE);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const mergingRef = useRef(false);
+  const authEpochRef = useRef(0);
+  const mutationVersionRef = useRef(0);
+
+  const isResponseCurrent = useCallback((capturedEpoch: number, capturedToken: string) => {
+    return (
+      authEpochRef.current === capturedEpoch &&
+      typeof window !== "undefined" &&
+      localStorage.getItem("token") === capturedToken
+    );
+  }, []);
 
   const applyServerCart = useCallback((data: CartApiResponse) => {
     if (Array.isArray(data.items)) {
@@ -132,6 +146,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshCart = useCallback(async () => {
     const token = localStorage.getItem("token");
     if (!token) return;
+    const capturedEpoch = authEpochRef.current;
+    const capturedMutationVersion = mutationVersionRef.current;
 
     try {
       const res = await fetch(`${API_BASE_URL}/api/cart`, {
@@ -139,17 +155,28 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (!res.ok) return;
       const data = (await res.json()) as CartApiResponse;
+      if (!isResponseCurrent(capturedEpoch, token)) return;
+      // Do not overwrite immediate user cart edits made while refresh was in flight
+      if (mutationVersionRef.current !== capturedMutationVersion) return;
       applyServerCart(data);
+      setSyncError(null);
     } catch {
       // Keep current UI state on transient network failure
     }
-  }, [applyServerCart]);
+  }, [applyServerCart, isResponseCurrent]);
 
   const syncCartAfterLogin = useCallback(async () => {
     const token = localStorage.getItem("token");
     if (!token || mergingRef.current) return;
 
     mergingRef.current = true;
+    setIsSyncing(true);
+    setSyncError(null);
+    // Bump epoch on new login sync to invalidate any previous account's in-flight responses
+    authEpochRef.current += 1;
+    const capturedEpoch = authEpochRef.current;
+    const capturedMutationVersion = mutationVersionRef.current;
+
     try {
       const guestItems = safeReadGuestCart();
       if (guestItems.length > 0) {
@@ -165,21 +192,32 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             mergeKey,
           }),
         });
+        if (!isResponseCurrent(capturedEpoch, token)) return;
         if (res.ok) {
           const data = (await res.json()) as CartApiResponse;
-          applyServerCart(data);
+          if (!isResponseCurrent(capturedEpoch, token)) return;
           localStorage.removeItem(GUEST_CART_STORAGE_KEY);
           localStorage.removeItem(GUEST_MERGE_KEY_STORAGE);
+          if (mutationVersionRef.current === capturedMutationVersion) {
+            applyServerCart(data);
+          }
+          setSyncError(null);
           return;
         }
+        setSyncError("Unable to sync your cart right now. Please retry before checkout.");
+        return;
       }
       await refreshCart();
     } catch {
-      // Leave guest cart intact for retry if network failed
+      if (isResponseCurrent(capturedEpoch, token)) {
+        // Leave guest cart & merge key intact for safe idempotent retry
+        setSyncError("Network error while syncing your cart. Please retry before checkout.");
+      }
     } finally {
       mergingRef.current = false;
+      setIsSyncing(false);
     }
-  }, [applyServerCart, refreshCart]);
+  }, [applyServerCart, isResponseCurrent, refreshCart]);
 
   // Hydrate authenticated cart on initial mount when token exists
   useEffect(() => {
@@ -199,6 +237,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addItem = useCallback((item: Product, quantity = 1) => {
     if (!Number.isInteger(quantity) || quantity <= 0) return;
+    mutationVersionRef.current += 1;
+    const capturedEpoch = authEpochRef.current;
 
     setItems((prev) => {
       const existing = prev.find((i) => i.id === item.id);
@@ -220,7 +260,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ id: item.id, quantity }),
       })
         .then(async (res) => {
-          if (res.ok) {
+          if (res.ok && isResponseCurrent(capturedEpoch, token)) {
             const data = (await res.json()) as CartApiResponse;
             applyServerCart(data);
           }
@@ -229,9 +269,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Non-blocking sync failure
         });
     }
-  }, [applyServerCart]);
+  }, [applyServerCart, isResponseCurrent]);
 
   const removeItem = useCallback((id: string) => {
+    mutationVersionRef.current += 1;
+    const capturedEpoch = authEpochRef.current;
     setItems((prev) => prev.filter((i) => i.id !== id));
 
     const token = localStorage.getItem("token");
@@ -241,7 +283,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { Authorization: `Bearer ${token}` },
       })
         .then(async (res) => {
-          if (res.ok) {
+          if (res.ok && isResponseCurrent(capturedEpoch, token)) {
             const data = (await res.json()) as CartApiResponse;
             applyServerCart(data);
           }
@@ -250,7 +292,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Non-blocking sync failure
         });
     }
-  }, [applyServerCart]);
+  }, [applyServerCart, isResponseCurrent]);
 
   const updateQuantity = useCallback((id: string, qty: number) => {
     if (qty <= 0) {
@@ -258,6 +300,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    mutationVersionRef.current += 1;
+    const capturedEpoch = authEpochRef.current;
     const capped = Math.min(qty, MAX_CART_QUANTITY);
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: capped } : i)));
 
@@ -272,7 +316,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ quantity: capped }),
       })
         .then(async (res) => {
-          if (res.ok) {
+          if (res.ok && isResponseCurrent(capturedEpoch, token)) {
             const data = (await res.json()) as CartApiResponse;
             applyServerCart(data);
           }
@@ -281,9 +325,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Non-blocking sync failure
         });
     }
-  }, [applyServerCart, removeItem]);
+  }, [applyServerCart, isResponseCurrent, removeItem]);
 
   const clearCart = useCallback(() => {
+    mutationVersionRef.current += 1;
     setItems([]);
     const token = localStorage.getItem("token");
     if (token) {
@@ -299,6 +344,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resetCartOnLogout = useCallback(() => {
+    // Invalidate any in-flight sync/refresh/mutation responses immediately
+    authEpochRef.current += 1;
+    mutationVersionRef.current += 1;
+    mergingRef.current = false;
+    setIsSyncing(false);
+    setSyncError(null);
     setItems([]);
     localStorage.removeItem(GUEST_CART_STORAGE_KEY);
     localStorage.removeItem(GUEST_MERGE_KEY_STORAGE);
@@ -326,6 +377,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         totalInMinorUnits,
         itemCount,
         inventoryNote,
+        isSyncing,
+        syncError,
       }}
     >
       {children}

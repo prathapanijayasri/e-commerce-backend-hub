@@ -39,10 +39,26 @@ export async function fetchProducts(params: UseProductsParams = {}): Promise<Pro
   return data;
 }
 
+function normalizeParams(params: UseProductsParams = {}): UseProductsParams {
+  const normalized: UseProductsParams = {};
+  if (params.search?.trim()) normalized.search = params.search.trim();
+  if (params.category && params.category !== "all") normalized.category = params.category;
+  if (params.minPrice !== undefined) normalized.minPrice = params.minPrice;
+  if (params.maxPrice !== undefined) normalized.maxPrice = params.maxPrice;
+  if (params.available !== undefined) normalized.available = params.available;
+  if (params.sort) normalized.sort = params.sort;
+  if (params.page !== undefined) normalized.page = params.page;
+  if (params.limit !== undefined) normalized.limit = params.limit;
+  return normalized;
+}
+
 export function useProducts(params: UseProductsParams = {}) {
+  const normalized = normalizeParams(params);
   return useQuery<ProductsResponse, Error>({
-    queryKey: ["products", params],
-    queryFn: () => fetchProducts(params),
+    queryKey: ["products", normalized],
+    queryFn: () => fetchProducts(normalized),
     staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
 }

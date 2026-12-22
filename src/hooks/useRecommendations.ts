@@ -63,10 +63,19 @@ export function useRecommendations(limit = 4) {
       });
       const data = (await res.json()) as RecommendationsResponse & { message?: string };
       if (!res.ok) {
-        throw new Error(data.message || "Failed to load recommendations");
+        const err = new Error(data.message || "Failed to load recommendations") as Error & { status?: number };
+        err.status = res.status;
+        throw err;
       }
       return data;
     },
-    staleTime: 30_000,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: (failureCount, err) => {
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) return false;
+      return failureCount < 1;
+    },
   });
 }

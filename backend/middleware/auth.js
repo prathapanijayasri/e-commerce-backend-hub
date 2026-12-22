@@ -42,7 +42,7 @@ async function verifyToken(req, res, next) {
             });
         }
 
-        const user = await User.findById(decoded.id).select("_id name email role");
+        const user = await User.findById(decoded.id).select("_id name email role").lean();
         if (!user) {
             return res.status(401).json({
                 message: "Invalid authentication token.",

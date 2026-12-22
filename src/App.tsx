@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,9 +12,28 @@ import Checkout from "./pages/Checkout";
 import MyOrders from "./pages/MyOrders";
 import Preferences from "./pages/Preferences";
 import NotFound from "./pages/NotFound";
-import ChatBot from "./components/ChatBot";   // 👈 1. add this import
+
+// Lazy-load AI Barista widget so it never blocks initial storefront paint
+const ChatBot = lazy(() => import("./components/ChatBot"));
+
+// Lazy-loaded admin portal so storefront bundle stays lean
+const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
+const AdminProducts = lazy(() => import("./pages/admin/Products"));
+const AdminOrders = lazy(() => import("./pages/admin/Orders"));
+const AdminInventory = lazy(() => import("./pages/admin/Inventory"));
+const AdminCustomers = lazy(() => import("./pages/admin/Customers"));
+const AdminAnalytics = lazy(() => import("./pages/admin/Analytics"));
+const AdminAuditLogs = lazy(() => import("./pages/admin/AuditLogs"));
+const AdminSettings = lazy(() => import("./pages/admin/Settings"));
 
 const queryClient = new QueryClient();
+
+const AdminFallback = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center text-muted-foreground text-sm">
+    Loading admin portal…
+  </div>
+);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -29,12 +49,32 @@ const App = () => (
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/my-orders" element={<MyOrders />} />
             <Route path="/preferences" element={<Preferences />} />
+
+            <Route
+              path="/admin"
+              element={
+                <Suspense fallback={<AdminFallback />}>
+                  <AdminLayout />
+                </Suspense>
+              }
+            >
+              <Route index element={<AdminDashboard />} />
+              <Route path="products" element={<AdminProducts />} />
+              <Route path="orders" element={<AdminOrders />} />
+              <Route path="inventory" element={<AdminInventory />} />
+              <Route path="customers" element={<AdminCustomers />} />
+              <Route path="analytics" element={<AdminAnalytics />} />
+              <Route path="audit-logs" element={<AdminAuditLogs />} />
+              <Route path="settings" element={<AdminSettings />} />
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Routes>
 
-          <ChatBot />   {/* 👈 2. add this, inside BrowserRouter, after Routes */}
+          <Suspense fallback={null}>
+            <ChatBot />
+          </Suspense>
         </BrowserRouter>
-
       </CartProvider>
     </TooltipProvider>
   </QueryClientProvider>

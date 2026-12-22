@@ -13,6 +13,7 @@ const orderRoutes = require("./routes/orderRoutes");
 const productRoutes = require("./routes/productRoutes");
 const preferenceRoutes = require("./routes/preferenceRoutes");
 const recommendationRoutes = require("./routes/recommendationRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 const createChatRoutes = require("./routes/chat");
 
 /**
@@ -95,6 +96,7 @@ function createApp(options = {}) {
     app.use("/api/products", productRoutes);
     app.use("/api/preferences", preferenceRoutes);
     app.use("/api/recommendations", recommendationRoutes);
+    app.use("/api/admin", adminRoutes);
     app.use(
         "/api/chat",
         createChatRoutes({

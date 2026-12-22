@@ -58,6 +58,16 @@ const inventoryMovementSchema = new mongoose.Schema(
             ref: "User",
             default: null,
         },
+        note: {
+            type: String,
+            default: "",
+            maxlength: 300,
+        },
+        idempotencyKey: {
+            type: String,
+            trim: true,
+            maxlength: 128,
+        },
     },
     { timestamps: true }
 );
@@ -65,5 +75,6 @@ const inventoryMovementSchema = new mongoose.Schema(
 // Query movement history by product (newest first) and by order
 inventoryMovementSchema.index({ productCode: 1, createdAt: -1 });
 inventoryMovementSchema.index({ orderId: 1 });
+inventoryMovementSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("InventoryMovement", inventoryMovementSchema);
