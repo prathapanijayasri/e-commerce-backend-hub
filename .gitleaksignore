@@ -1,0 +1,8 @@
+# Verified synthetic test values only (no real credentials).
+# Rule generic-api-key remains fully enabled across the repository.
+1ca8d1c18c51769a6c145c16a5e547f74604623e:backend/tests/phase4_personalization.test.js:generic-api-key:15
+43b3b306d46ea52b56ee205bd18aa2f7a15e4a1b:backend/tests/security.test.js:generic-api-key:16
+43b3b306d46ea52b56ee205bd18aa2f7a15e4a1b:backend/tests/agent.test.js:generic-api-key:19
+43b3b306d46ea52b56ee205bd18aa2f7a15e4a1b:backend/tests/phase3_1_safety.test.js:generic-api-key:18
+43b3b306d46ea52b56ee205bd18aa2f7a15e4a1b:backend/tests/phase3_1_safety.test.js:generic-api-key:409
+43b3b306d46ea52b56ee205bd18aa2f7a15e4a1b:backend/tests/phase2.test.js:generic-api-key:15
