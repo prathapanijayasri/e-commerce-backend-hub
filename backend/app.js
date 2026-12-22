@@ -96,7 +96,7 @@ function createApp(options = {}) {
     app.use("/api/products", productRoutes);
     app.use("/api/preferences", preferenceRoutes);
     app.use("/api/recommendations", recommendationRoutes);
-    app.use("/api/admin", adminRoutes);
+    app.use("/api/admin", adminRoutes.createAdminRoutes({ analystAiClient: options.analystAiClient }));
     app.use(
         "/api/chat",
         createChatRoutes({

@@ -8,6 +8,7 @@ import {
   Boxes,
   Users,
   BarChart3,
+  Bot,
   ShieldCheck,
   Settings,
   LogOut,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { to: "/admin/inventory", label: "Inventory", icon: Boxes },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/admin/ai-analyst", label: "AI Business Analyst", icon: Bot },
   { to: "/admin/audit-logs", label: "Audit Logs", icon: ShieldCheck },
   { to: "/admin/settings", label: "Settings", icon: Settings },
 ];

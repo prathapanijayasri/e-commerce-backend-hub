@@ -23,6 +23,7 @@ const {
 const { listCustomers, getCustomerDetails } = require("../services/admin/customerManagementService");
 const { getAnalytics } = require("../services/admin/analyticsService");
 const { recordAuditLog, listAuditLogs } = require("../services/admin/auditService");
+const { createAdminAnalystRoutes } = require("./adminAnalystRoutes");
 
 const router = express.Router();
 
@@ -623,4 +624,22 @@ router.get("/audit-logs", async (req, res, next) => {
     }
 });
 
+// Phase 9 — Read-only AI Business Analyst & CSV Export routes
+router.use(createAdminAnalystRoutes());
+
+function createAdminRoutes(options = {}) {
+    if (!options.analystAiClient) return router;
+    const customRouter = express.Router();
+    customRouter.use((req, res, next) => {
+        res.set("Cache-Control", "private, no-store");
+        req.adminRequestId = req.header("X-Request-Id")?.trim() || `adm-${crypto.randomBytes(6).toString("hex")}`;
+        return next();
+    });
+    customRouter.use(verifyToken, requireAdmin);
+    customRouter.use(createAdminAnalystRoutes({ analystAiClient: options.analystAiClient }));
+    customRouter.use(router);
+    return customRouter;
+}
+
+router.createAdminRoutes = createAdminRoutes;
 module.exports = router;

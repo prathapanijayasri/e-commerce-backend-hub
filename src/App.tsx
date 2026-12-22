@@ -25,6 +25,7 @@ const AdminOrders = lazy(() => import("./pages/admin/Orders"));
 const AdminInventory = lazy(() => import("./pages/admin/Inventory"));
 const AdminCustomers = lazy(() => import("./pages/admin/Customers"));
 const AdminAnalytics = lazy(() => import("./pages/admin/Analytics"));
+const AdminAiAnalyst = lazy(() => import("./pages/admin/AiAnalyst"));
 const AdminAuditLogs = lazy(() => import("./pages/admin/AuditLogs"));
 const AdminSettings = lazy(() => import("./pages/admin/Settings"));
 
@@ -73,6 +74,7 @@ const App = () => (
               <Route path="inventory" element={<AdminInventory />} />
               <Route path="customers" element={<AdminCustomers />} />
               <Route path="analytics" element={<AdminAnalytics />} />
+              <Route path="ai-analyst" element={<AdminAiAnalyst />} />
               <Route path="audit-logs" element={<AdminAuditLogs />} />
               <Route path="settings" element={<AdminSettings />} />
             </Route>
