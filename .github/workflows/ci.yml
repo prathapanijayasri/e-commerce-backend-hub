@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      NODE_ENV: test
       RAZORPAY_ENABLED: "false"
 
     steps:
@@ -43,9 +42,13 @@ jobs:
         run: npm --prefix backend ci
 
       - name: Run backend tests (isolated MongoMemoryReplSet)
+        env:
+          NODE_ENV: test
         run: npm --prefix backend test
 
       - name: Run frontend tests (single run)
+        env:
+          NODE_ENV: test
         run: npm test
 
       - name: Run ESLint
@@ -55,6 +58,8 @@ jobs:
         run: npx tsc -p tsconfig.app.json --noEmit
 
       - name: Build production frontend
+        env:
+          NODE_ENV: production
         run: npm run build
 
       - name: Verify production bundle excludes dev-only artifacts
