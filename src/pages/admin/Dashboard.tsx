@@ -4,7 +4,8 @@ import { useAdminDashboard } from "@/hooks/useAdmin";
 import StatCard from "@/components/admin/StatCard";
 import DateRangeFilter from "@/components/admin/DateRangeFilter";
 import StatusBadge from "@/components/admin/StatusBadge";
-import AdminEmptyState from "@/components/admin/AdminEmptyState";
+
+import { PageHeading, ErrorState } from "@/components/design-system/FeedbackStates";
 
 const Dashboard = () => {
   const [range, setRange] = useState("30d");
@@ -12,11 +13,11 @@ const Dashboard = () => {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-6">
-        <div className="h-8 bg-card rounded-xl w-48 animate-pulse" />
+      <div className="space-y-6" role="status" aria-live="polite" aria-label="Loading dashboard">
+        <div className="h-9 bg-card border border-border rounded-xl w-56 motion-safe:animate-pulse" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-28 bg-card rounded-2xl animate-pulse" />
+            <div key={i} className="h-28 bg-card border border-border rounded-2xl motion-safe:animate-pulse" />
           ))}
         </div>
       </div>
@@ -25,18 +26,10 @@ const Dashboard = () => {
 
   if (query.isError || !query.data) {
     return (
-      <AdminEmptyState
+      <ErrorState
         title="Unable to load dashboard"
         description={(query.error as Error)?.message || "Please try again."}
-        action={
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className="px-4 py-2 rounded-xl bg-gold text-primary-foreground text-xs font-semibold"
-          >
-            Retry
-          </button>
-        }
+        onRetry={() => void query.refetch()}
       />
     );
   }
@@ -45,15 +38,11 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl text-gold">Business Overview</h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Timezone: {dateRange.timezone} · Demo orders are strictly excluded from verified revenue.
-          </p>
-        </div>
-        <DateRangeFilter value={range} onChange={setRange} />
-      </div>
+      <PageHeading
+        title="Business Overview"
+        description={`Timezone: ${dateRange.timezone} · Demo order value and simulated payments are strictly separated from verified real revenue.`}
+        action={<DateRangeFilter value={range} onChange={setRange} />}
+      />
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -107,17 +96,21 @@ const Dashboard = () => {
         <StatCard
           label="Verified Paid Orders"
           value={metrics.verifiedPaidOrders}
-          sublabel="Real payment gateway not yet enabled"
+          sublabel="Production Razorpay disabled"
           icon={IndianRupee}
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent Orders */}
-        <div className="lg:col-span-2 bg-card border border-gold/15 rounded-2xl p-5 space-y-4">
-          <h2 className="font-serif text-xl text-cream">Recent Orders</h2>
+        <section className="lg:col-span-2 surface-card p-5 space-y-4" aria-labelledby="recent-orders-heading">
+          <h2 id="recent-orders-heading" className="font-serif text-xl text-foreground">
+            Recent Orders
+          </h2>
           {recentOrders.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">No orders in this date range.</p>
+            <p className="text-sm text-muted-foreground py-6 text-center">
+              No orders in this date range.
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -133,23 +126,35 @@ const Dashboard = () => {
                 <tbody className="divide-y divide-border/50">
                   {recentOrders.map((order) => (
                     <tr key={order._id}>
-                      <td className="py-2.5 pr-3 font-mono text-xs text-gold">{order.orderNumber}</td>
-                      <td className="py-2.5 pr-3 text-xs text-cream">{order.customer?.name || "Unknown"}</td>
-                      <td className="py-2.5 pr-3"><StatusBadge status={order.status} /></td>
-                      <td className="py-2.5 pr-3"><StatusBadge status={order.paymentStatus} /></td>
-                      <td className="py-2.5 text-right font-medium text-cream">₹{order.total}</td>
+                      <td className="py-2.5 pr-3 font-mono text-xs text-primary whitespace-nowrap">
+                        {order.orderNumber}
+                      </td>
+                      <td className="py-2.5 pr-3 text-xs text-foreground">
+                        {order.customer?.name || "Unknown"}
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <StatusBadge status={order.status} />
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <StatusBadge status={order.paymentStatus} />
+                      </td>
+                      <td className="py-2.5 text-right font-medium text-foreground numeric-tabular whitespace-nowrap">
+                        ₹{order.total}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
 
         {/* Status & Top Products */}
         <div className="space-y-6">
-          <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3">
-            <h2 className="font-serif text-lg text-cream">Orders by Status</h2>
+          <section className="surface-card p-5 space-y-3" aria-labelledby="orders-status-heading">
+            <h2 id="orders-status-heading" className="font-serif text-lg text-foreground">
+              Orders by Status
+            </h2>
             {ordersByStatus.length === 0 ? (
               <p className="text-xs text-muted-foreground">No orders yet.</p>
             ) : (
@@ -157,28 +162,32 @@ const Dashboard = () => {
                 {ordersByStatus.map((row) => (
                   <li key={row.status} className="flex items-center justify-between text-sm">
                     <StatusBadge status={row.status} />
-                    <span className="font-semibold text-cream">{row.count}</span>
+                    <span className="font-semibold text-foreground numeric-tabular">{row.count}</span>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3">
-            <h2 className="font-serif text-lg text-cream">Most Ordered Drinks</h2>
+          <section className="surface-card p-5 space-y-3" aria-labelledby="top-drinks-heading">
+            <h2 id="top-drinks-heading" className="font-serif text-lg text-foreground">
+              Most Ordered Drinks
+            </h2>
             {mostOrderedProducts.length === 0 ? (
               <p className="text-xs text-muted-foreground">No ordered items in range.</p>
             ) : (
               <ul className="space-y-2">
                 {mostOrderedProducts.map((item) => (
                   <li key={item.productCode} className="flex items-center justify-between text-xs gap-2">
-                    <span className="text-cream truncate">{item.name}</span>
-                    <span className="text-gold font-semibold shrink-0">{item.quantity} sold</span>
+                    <span className="text-foreground truncate">{item.name}</span>
+                    <span className="text-primary font-semibold numeric-tabular shrink-0">
+                      {item.quantity} sold
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>

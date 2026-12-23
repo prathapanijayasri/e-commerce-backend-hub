@@ -1,0 +1,10 @@
+# UI Transformation Roadmap
+
+- **Phase 10.0 (Complete):** UI/UX audit, `index.html` viewport/font fix, semantic design tokens, WCAG AA contrast & reduced-motion baseline, unified `StatusBadge`, reusable `FeedbackStates`, dev-only `/__design-system` preview, and documentation.
+- **Phase 10.1 (Complete):** Storefront transformation (`Navbar`, `HeroSection`, `MenuCard` + lazy `ProductDetailsDialog`, `MenuSection`, `AiBaristaShowcase`, truthful `AboutSection`, `Footer`).
+- **Phase 10.2 (Complete):** Customer commerce pages (`Auth`, `CartSection`, `Checkout`, `Preferences`, `MyOrders`) + lazy route splitting.
+- **Phase 10.3 (Complete):** AI Barista semantic UI polish, Escape dismissal + focus restoration, IME guard, and isolated `--mock-ai` verification harness.
+- **Phase 10.4 (Complete — manual verification 56/56 passed):** Premium `OrderTracking` & `PaymentStatus` transformation with refund breakdowns and preserved real-time/payment safeguards.
+- **Phase 10.5 (Complete — 10.5.1 verification passed, ready for manual verification):** Premium Admin Dashboard, all 10 admin pages, accessible espresso sidebar & mobile drawer, semantic Recharts tokens, non-auto-submitting AI Business Analyst workspace, isolated `analystAiClient` mock harness, and fixed `AuditLogs` filter + `Settings` static policy wording.
+- **Phase 10.6 (Approved):** Fixed AI Barista overlap on admin routes (`CustomerChatBotGate`), added global `#main-content` skip link across all routes, luminance-verified & fixed `--success`, `--destructive`, `--info`, and `--input` tokens, responsive WebP hero (`-82.6%` mobile), trimmed non-blocking Google Fonts (mobile Lighthouse Performance median `89 → 96`, FCP `1.5s → 0.9s`, LCP `3.7s → 2.7s`).
+- **Phase 10.7 (Complete — awaiting approval for local Git checkpoint):** Fixed `OrderTrackingTimeline` missing-timestamp display (`"Completed — time unavailable"`), updated `SS-ISO-TEST-001` fixture (`confirmed` entry, `statusVersion: 3`), added 2 regression tests, passed Gitleaks (0 leaks) & backend prod audit (0 vulnerabilities), and consolidated final closure docs.

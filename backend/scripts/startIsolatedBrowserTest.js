@@ -27,6 +27,7 @@ const mongoose = require("mongoose");
 const { MongoMemoryReplSet } = require("mongodb-memory-server");
 
 const MOCK_PAYMENTS = process.argv.includes("--mock-payments");
+const MOCK_AI = process.argv.includes("--mock-ai");
 const PORT = 5001;
 
 // Explicitly override environment BEFORE loading any app modules so backend/.env is never used
@@ -110,6 +111,140 @@ function createInMemoryMockRazorpayClient(keySecret, webhookSecret) {
         },
         verifyWebhookSignature({ rawBody, signature }) {
             return safeCompareHexSignature(computeWebhookSignature({ rawBody, webhookSecret }), signature);
+        },
+    };
+}
+
+function createDeterministicMockAiClient() {
+    return {
+        models: {
+            async generateContent({ contents }) {
+                const last = Array.isArray(contents) ? contents[contents.length - 1] : null;
+                const parts = last?.parts || [];
+                const fnResp = parts.find((p) => p && p.functionResponse);
+
+                if (fnResp) {
+                    const name = fnResp.functionResponse.name;
+                    const resp = fnResp.functionResponse.response || {};
+                    if (name === "searchMenu") {
+                        const list = Array.isArray(resp.products) ? resp.products : [];
+                        const names = list.slice(0, 4).map((p) => `${p.name} (₹${p.price})`).join(", ");
+                        return {
+                            candidates: [{
+                                content: {
+                                    role: "model",
+                                    parts: [{ text: names ? `[Simulated AI] Here are matching drinks from the live isolated catalog: ${names}.` : "[Simulated AI] No drinks matched that filter." }],
+                                },
+                            }],
+                        };
+                    }
+                    if (name === "getCart") {
+                        const count = Number(resp.itemCount || 0);
+                        return {
+                            candidates: [{
+                                content: {
+                                    role: "model",
+                                    parts: [{ text: count > 0 ? `[Simulated AI] You currently have ${count} item(s) in your cart (₹${resp.total || 0}).` : "[Simulated AI] Your cart is currently empty." }],
+                                },
+                            }],
+                        };
+                    }
+                    return {
+                        candidates: [{
+                            content: {
+                                role: "model",
+                                parts: [{ text: "[Simulated AI] Tool completed through the real isolated agent pipeline." }],
+                            },
+                        }],
+                    };
+                }
+
+                const userText = String(parts.find((p) => typeof p?.text === "string")?.text || "").toLowerCase();
+                if (userText.includes("under 300") || userText.includes("recommend") || userText.includes("menu")) {
+                    return {
+                        candidates: [{
+                            content: {
+                                role: "model",
+                                parts: [{
+                                    functionCall: {
+                                        name: "searchMenu",
+                                        args: userText.includes("under 300") ? { maxPrice: 299, limit: 5 } : { limit: 4 },
+                                    },
+                                }],
+                            },
+                        }],
+                    };
+                }
+                if (userText.includes("cart")) {
+                    return {
+                        candidates: [{
+                            content: {
+                                role: "model",
+                                parts: [{ functionCall: { name: "getCart", args: {} } }],
+                            },
+                        }],
+                    };
+                }
+                return {
+                    candidates: [{
+                        content: {
+                            role: "model",
+                            parts: [{ text: "[Simulated AI] Hello! Try asking 'Recommend something under 300 rupees.' or 'Show my cart.' (Zero live Gemini calls)." }],
+                        },
+                    }],
+                };
+            },
+        },
+    };
+}
+
+function createDeterministicMockAnalystClient() {
+    return {
+        models: {
+            async generateContent({ contents }) {
+                const last = Array.isArray(contents) ? contents[contents.length - 1] : null;
+                const parts = last?.parts || [];
+                const fnResp = parts.find((p) => p && p.functionResponse);
+
+                if (fnResp) {
+                    const name = fnResp.functionResponse.name;
+                    const resp = fnResp.functionResponse.response || {};
+                    const note = resp.disclosureNote || resp.status || "Completed";
+                    return {
+                        candidates: [{
+                            content: {
+                                role: "model",
+                                parts: [{
+                                    text: `[Simulated Analyst] Executed read-only tool ${name} (${note}). All numeric figures are derived from verified MongoDB aggregations in the isolated test database.`,
+                                }],
+                            },
+                        }],
+                    };
+                }
+
+                const userText = String(parts.find((p) => typeof p?.text === "string")?.text || "").toLowerCase();
+                let toolName = "getBusinessOverview";
+                let args = { preset: "last_30d" };
+                if (/top|popular|product/.test(userText)) toolName = "getTopProducts";
+                else if (/stock|inventory|low/.test(userText)) toolName = "getInventoryInsights";
+                else if (/trend|daily|weekly/.test(userText)) toolName = "getOrderTrends";
+                else if (/compare|week|month|previous/.test(userText)) {
+                    toolName = "compareBusinessPeriods";
+                    args = { comparisonPreset: "this_week_vs_prev_week" };
+                } else if (/customer|cohort|retention/.test(userText)) {
+                    toolName = "getCustomerInsights";
+                    args = { preset: "previous_month" };
+                }
+
+                return {
+                    candidates: [{
+                        content: {
+                            role: "model",
+                            parts: [{ functionCall: { name: toolName, args } }],
+                        },
+                    }],
+                };
+            },
         },
     };
 }
@@ -222,9 +357,10 @@ async function seedSyntheticData() {
         providerPaymentId: "pay_mock_seed_001",
         inventoryPool: "demo",
         status: "preparing",
-        statusVersion: 2,
+        statusVersion: 3,
         statusHistory: [
             { status: "placed", note: "Synthetic simulated Test Mode payment.", changedAt: new Date(Date.now() - 600_000) },
+            { status: "confirmed", note: "Synthetic order confirmed.", changedAt: new Date(Date.now() - 300_000) },
             { status: "preparing", note: "Barista preparing drink.", changedAt: new Date() },
         ],
     });
@@ -388,6 +524,12 @@ async function main() {
         };
     }
 
+    if (MOCK_AI) {
+        process.env.GEMINI_API_KEY = "mock-isolated-key-no-live-calls";
+        appOptions.aiClient = createDeterministicMockAiClient();
+        appOptions.analystAiClient = createDeterministicMockAnalystClient();
+    }
+
     const app = createApp(appOptions);
     const server = http.createServer(app);
     activeServer = server;
@@ -401,7 +543,7 @@ async function main() {
         console.log(` Frontend URL      : http://localhost:8081 (run separately)`);
         console.log(` Database          : MongoMemoryReplSet (isolated, host=${dbHost})`);
         console.log(` Payments Mode     : ${MOCK_PAYMENTS ? "MOCKED TEST MODE (0 external calls)" : "DISABLED (Demo Checkout only)"}`);
-        console.log(` Gemini AI Live    : DISABLED`);
+        console.log(` Gemini AI Live    : ${MOCK_AI ? "MOCKED DETERMINISTIC AI (0 live calls)" : "DISABLED"}`);
         console.log(` Seeded Products   : ${seeded.productCount} (demoStock=50, real stock=0)`);
         console.log(` Customer Login    : ${seeded.customerEmail} / ${seeded.customerPassword}`);
         console.log(` Admin Login       : ${seeded.adminEmail} / ${seeded.adminPassword}`);

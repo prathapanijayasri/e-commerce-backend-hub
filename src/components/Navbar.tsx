@@ -1,29 +1,45 @@
-import { useState } from "react";
-import { ShoppingCart, Menu, X, User, LogOut } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Coffee, LogOut, Menu, Package, ShoppingCart, Sparkles, User, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "@/context/CartContext";
 import { disconnectRealtimeSocket } from "@/realtime/socketClient";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 const Navbar = () => {
   const { itemCount, resetCartOnLogout } = useCart();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
-  const isLoggedIn = !!localStorage.getItem("token");
+  const isLoggedIn = Boolean(localStorage.getItem("token"));
 
   const navLinks = [
-    { label: "Home", href: "#home", icon: "🏠" },
-    { label: "Menu", href: "#menu", icon: "☕" },
-    { label: "About", href: "#about", icon: "ℹ️" },
-    { label: "Contact", href: "#contact", icon: "📧" },
+    { label: "Home", href: "#home" },
+    { label: "Menu", href: "#menu" },
+    { label: "AI Barista", href: "#ai-barista" },
+    { label: "About", href: "#about" },
   ];
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   const scrollTo = (id: string) => {
-    const el = document.querySelector(id);
-    el?.scrollIntoView({ behavior: "smooth" });
     setMobileOpen(false);
+    if (location.pathname !== "/") {
+      navigate("/");
+      window.setTimeout(() => {
+        document.querySelector(id)?.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+      return;
+    }
+    document.querySelector(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
   const handleLogout = () => {
@@ -47,32 +63,29 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="fixed top-0 w-full z-50 glass-dark gold-border border-b transition-all duration-300">
-      <div className="max-w-7xl mx-auto flex items-center justify-between px-4 md:px-8 py-3">
-        {/* Logo */}
+    <header className="fixed top-0 w-full z-50 glass-dark border-b border-border/80">
+      <nav aria-label="Primary navigation" className="max-w-7xl mx-auto flex items-center justify-between px-4 md:px-8 py-3">
         <a
           href="#home"
           onClick={(e) => {
             e.preventDefault();
             scrollTo("#home");
           }}
-          className="flex items-center gap-3 group"
+          className="flex items-center gap-3 group shrink-0"
         >
-          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-gold to-gold-light flex items-center justify-center text-2xl relative overflow-hidden">
-            <span className="relative z-10">☕</span>
-          </div>
-
-          <div className="flex flex-col">
-            <span className="font-serif text-xl font-bold text-cream leading-none">
-              Sip & Soothe
+          <span className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
+            <Coffee size={20} aria-hidden="true" />
+          </span>
+          <span className="flex flex-col">
+            <span className="font-serif text-lg md:text-xl font-semibold text-warm-cream leading-none">
+              Sip &amp; Soothe
             </span>
-            <span className="text-xs text-gold tracking-widest font-light">
-              COMFORT IN EVERY CUP
+            <span className="text-[10px] text-primary tracking-[0.2em] uppercase mt-1">
+              Specialty Coffee
             </span>
-          </div>
+          </span>
         </a>
 
-        {/* Desktop Nav */}
         <ul className="hidden md:flex items-center gap-1">
           {navLinks.map((link) => (
             <li key={link.label}>
@@ -82,81 +95,95 @@ const Navbar = () => {
                   e.preventDefault();
                   scrollTo(link.href);
                 }}
-                className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+                className="px-3.5 py-2 rounded-full text-sm font-medium text-warm-cream/90 hover:text-primary hover:bg-primary/10 transition-colors"
               >
-                <span>{link.icon}</span>
                 {link.label}
               </a>
             </li>
           ))}
 
-          {/* My Orders & Preferences — only when logged in */}
           {isLoggedIn && (
             <>
               <li>
                 <Link
                   to="/my-orders"
-                  className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+                  aria-current={location.pathname === "/my-orders" ? "page" : undefined}
+                  className={`px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 ${
+                    location.pathname === "/my-orders"
+                      ? "bg-primary/15 text-primary"
+                      : "text-warm-cream/90 hover:text-primary hover:bg-primary/10"
+                  }`}
                 >
-                  📦 My Orders
+                  <Package size={15} aria-hidden="true" />
+                  My Orders
                 </Link>
               </li>
               <li>
                 <Link
                   to="/preferences"
-                  className="px-4 py-2 rounded-full text-cream hover:bg-gold/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-gold/20 transition-all duration-300 flex items-center gap-2 text-sm font-medium"
+                  aria-current={location.pathname === "/preferences" ? "page" : undefined}
+                  className={`px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 ${
+                    location.pathname === "/preferences"
+                      ? "bg-primary/15 text-primary"
+                      : "text-warm-cream/90 hover:text-primary hover:bg-primary/10"
+                  }`}
                 >
-                  ✨ Preferences
+                  <Sparkles size={15} aria-hidden="true" />
+                  Preferences
                 </Link>
               </li>
             </>
           )}
         </ul>
 
-        {/* Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {isLoggedIn ? (
             <button
+              type="button"
               onClick={handleLogout}
-              className="hidden md:flex items-center gap-2 border border-gold text-gold px-4 py-2 rounded-full text-sm font-medium hover:bg-gold hover:text-primary-foreground transition-all duration-300"
+              className="hidden md:inline-flex items-center gap-1.5 border border-primary/60 text-primary px-4 py-2 rounded-full text-sm font-medium hover:bg-primary hover:text-primary-foreground transition-colors"
             >
-              <LogOut size={16} />
+              <LogOut size={15} aria-hidden="true" />
               Logout
             </button>
           ) : (
             <Link
               to="/auth"
-              className="hidden md:flex items-center gap-2 border border-gold text-gold px-4 py-2 rounded-full text-sm font-medium hover:bg-gold hover:text-primary-foreground transition-all duration-300"
+              className="hidden md:inline-flex items-center gap-1.5 border border-primary/60 text-primary px-4 py-2 rounded-full text-sm font-medium hover:bg-primary hover:text-primary-foreground transition-colors"
             >
-              <User size={16} />
+              <User size={15} aria-hidden="true" />
               Login
             </Link>
           )}
 
           <button
+            type="button"
             onClick={() => scrollTo("#cart")}
-            className="relative w-11 h-11 rounded-full border-2 border-gold bg-gold/20 flex items-center justify-center text-cream hover:bg-gold hover:text-primary-foreground transition-all duration-300"
+            aria-label={`View shopping cart (${itemCount} ${itemCount === 1 ? "item" : "items"})`}
+            className="relative w-11 h-11 rounded-full border border-primary/50 bg-primary/15 flex items-center justify-center text-warm-cream hover:bg-primary hover:text-primary-foreground transition-colors"
           >
-            <ShoppingCart size={18} />
+            <ShoppingCart size={18} aria-hidden="true" />
             {itemCount > 0 && (
-              <span className="absolute -top-2 -right-2 w-5 h-5 bg-destructive text-destructive-foreground rounded-full text-xs font-bold flex items-center justify-center">
+              <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 bg-destructive text-destructive-foreground rounded-full text-[11px] font-semibold numeric-tabular flex items-center justify-center">
                 {itemCount}
               </span>
             )}
           </button>
 
           <button
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden text-cream p-2"
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            className="md:hidden w-11 h-11 rounded-full border border-border flex items-center justify-center text-warm-cream hover:bg-secondary transition-colors"
           >
-            {mobileOpen ? <X size={24} /> : <Menu size={24} />}
+            {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
         </div>
-      </div>
+      </nav>
 
-      {/* Mobile Menu */}
       {mobileOpen && (
-        <div className="md:hidden glass-dark border-t gold-border p-6 space-y-2">
+        <div className="md:hidden glass-dark border-t border-border/80 px-4 py-5 space-y-1.5">
           {navLinks.map((link) => (
             <a
               key={link.label}
@@ -165,42 +192,53 @@ const Navbar = () => {
                 e.preventDefault();
                 scrollTo(link.href);
               }}
-              className="block px-4 py-3 rounded-xl text-cream hover:bg-gold/15 transition-colors text-lg"
+              className="block px-4 py-3 rounded-xl text-warm-cream hover:bg-primary/10 transition-colors text-base font-medium"
             >
-              <span className="mr-3">{link.icon}</span>
               {link.label}
             </a>
           ))}
 
           {isLoggedIn && (
-            <Link
-              to="/my-orders"
-              className="block px-4 py-3 rounded-xl text-cream hover:bg-gold/15 transition-colors text-lg"
-              onClick={() => setMobileOpen(false)}
-            >
-              📦 My Orders
-            </Link>
+            <>
+              <Link
+                to="/my-orders"
+                className="flex items-center gap-2 px-4 py-3 rounded-xl text-warm-cream hover:bg-primary/10 transition-colors text-base font-medium"
+                onClick={() => setMobileOpen(false)}
+              >
+                <Package size={16} aria-hidden="true" /> My Orders
+              </Link>
+              <Link
+                to="/preferences"
+                className="flex items-center gap-2 px-4 py-3 rounded-xl text-warm-cream hover:bg-primary/10 transition-colors text-base font-medium"
+                onClick={() => setMobileOpen(false)}
+              >
+                <Sparkles size={16} aria-hidden="true" /> Preferences
+              </Link>
+            </>
           )}
 
-          {isLoggedIn ? (
-            <button
-              onClick={handleLogout}
-              className="w-full px-4 py-3 rounded-xl text-gold border border-gold text-center mt-4 flex items-center justify-center gap-2"
-            >
-              <LogOut size={16} /> Logout
-            </button>
-          ) : (
-            <Link
-              to="/auth"
-              className="block px-4 py-3 rounded-xl text-gold border border-gold text-center mt-4"
-              onClick={() => setMobileOpen(false)}
-            >
-              Login / Sign Up
-            </Link>
-          )}
+          <div className="pt-3 border-t border-border/60">
+            {isLoggedIn ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full px-4 py-3 rounded-full text-primary border border-primary/60 text-sm font-medium flex items-center justify-center gap-2"
+              >
+                <LogOut size={16} aria-hidden="true" /> Logout
+              </button>
+            ) : (
+              <Link
+                to="/auth"
+                className="block w-full px-4 py-3 rounded-full text-primary border border-primary/60 text-center text-sm font-medium"
+                onClick={() => setMobileOpen(false)}
+              >
+                Login / Sign Up
+              </Link>
+            )}
+          </div>
         </div>
       )}
-    </nav>
+    </header>
   );
 };
 

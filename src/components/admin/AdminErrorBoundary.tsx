@@ -50,10 +50,10 @@ class AdminErrorBoundary extends Component<AdminErrorBoundaryProps, AdminErrorBo
     return (
       <div
         role="alert"
-        className="bg-card border border-destructive/30 rounded-2xl p-8 max-w-lg mx-auto my-10 text-center space-y-4"
+        className="surface-card border-destructive/30 p-8 max-w-lg mx-auto my-10 text-center space-y-4"
       >
-        <AlertTriangle className="mx-auto text-destructive" size={36} />
-        <h2 className="font-serif text-2xl text-gold">
+        <AlertTriangle className="mx-auto text-destructive" size={36} aria-hidden="true" />
+        <h2 className="font-serif text-2xl text-foreground">
           {this.props.title || "Unable to display this admin view"}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -63,15 +63,15 @@ class AdminErrorBoundary extends Component<AdminErrorBoundaryProps, AdminErrorBo
           <button
             type="button"
             onClick={this.handleRetry}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold to-gold-light text-primary-foreground text-xs font-semibold"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <RefreshCw size={14} /> Retry
+            <RefreshCw size={14} aria-hidden="true" /> Retry
           </button>
           <a
             href="/admin"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary border border-border text-cream text-xs font-medium hover:border-gold/40"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary border border-border text-foreground text-xs font-medium hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Home size={14} /> Admin Overview
+            <Home size={14} aria-hidden="true" /> Admin Overview
           </a>
         </div>
       </div>

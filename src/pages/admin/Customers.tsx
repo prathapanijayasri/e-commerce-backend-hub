@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAdminCustomers } from "@/hooks/useAdmin";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import { PageHeading, LoadingState, ErrorState } from "@/components/design-system/FeedbackStates";
 
 const Customers = () => {
   const [search, setSearch] = useState("");
@@ -9,12 +10,10 @@ const Customers = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl text-gold">Customers</h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Privacy-conscious directory. Passwords, tokens, AI chats, voice transcripts, and preferences are never exposed.
-        </p>
-      </div>
+      <PageHeading
+        title="Customers"
+        description="Privacy-conscious directory. Passwords, tokens, AI chats, voice transcripts, and preferences are never exposed."
+      />
 
       <input
         type="text"
@@ -22,13 +21,21 @@ const Customers = () => {
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search by customer name or email…"
         aria-label="Search customers"
-        className="w-full max-w-md px-3 py-2 rounded-xl bg-card border border-gold/20 text-sm text-cream"
+        className="w-full max-w-md px-3.5 py-2 rounded-xl bg-card border border-border text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
 
-      {items.length === 0 ? (
+      {query.isLoading ? (
+        <LoadingState label="Loading customers…" />
+      ) : query.isError ? (
+        <ErrorState
+          title="Unable to load customers"
+          description={(query.error as Error)?.message || "Please retry."}
+          onRetry={() => void query.refetch()}
+        />
+      ) : items.length === 0 ? (
         <AdminEmptyState title="No customers found" description="No registered customers match your search." />
       ) : (
-        <div className="bg-card border border-gold/15 rounded-2xl overflow-x-auto">
+        <div className="surface-card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -44,13 +51,17 @@ const Customers = () => {
             <tbody className="divide-y divide-border/50">
               {items.map((c) => (
                 <tr key={c.id}>
-                  <td className="p-4 font-medium text-cream">{c.name}</td>
+                  <td className="p-4 font-medium text-foreground">{c.name}</td>
                   <td className="p-4 text-xs text-muted-foreground">{c.email}</td>
-                  <td className="p-4 text-xs text-muted-foreground">{new Date(c.registeredAt).toLocaleDateString()}</td>
-                  <td className="p-4 text-cream">{c.orderCount}</td>
-                  <td className="p-4 text-amber-300">{c.demoOrderCount}</td>
-                  <td className="p-4 text-emerald-400">{c.verifiedPaidOrderCount}</td>
-                  <td className="p-4 text-right font-medium text-cream">₹{c.verifiedSpending.toFixed(0)}</td>
+                  <td className="p-4 text-xs text-muted-foreground whitespace-nowrap">
+                    {new Date(c.registeredAt).toLocaleDateString()}
+                  </td>
+                  <td className="p-4 text-foreground numeric-tabular">{c.orderCount}</td>
+                  <td className="p-4 text-warning numeric-tabular">{c.demoOrderCount}</td>
+                  <td className="p-4 text-success numeric-tabular">{c.verifiedPaidOrderCount}</td>
+                  <td className="p-4 text-right font-medium text-foreground numeric-tabular whitespace-nowrap">
+                    ₹{c.verifiedSpending.toFixed(0)}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -1,9 +1,10 @@
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, RefreshCw, Info, WifiOff, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Info, RefreshCw, ShieldAlert, WifiOff } from "lucide-react";
 import { useOrderTracking } from "@/hooks/useOrderTracking";
 import TrackingConnectionStatus from "@/components/orders/TrackingConnectionStatus";
 import OrderTrackingTimeline from "@/components/orders/OrderTrackingTimeline";
 import StatusBadge from "@/components/admin/StatusBadge";
+import { LoadingState, PageHeading } from "@/components/design-system/FeedbackStates";
 
 function getTrackingErrorCopy(error: Error | null): {
   title: string;
@@ -60,65 +61,76 @@ const OrderTracking = () => {
       }
     : getTrackingErrorCopy(tracking.error);
 
+  const headingTitle =
+    order?.status === "cancelled"
+      ? "Order Cancelled"
+      : order?.status === "completed"
+      ? "Order Completed"
+      : order?.trackingAvailable
+      ? "Good things are brewing."
+      : "Order Details";
+
   return (
-    <div className="min-h-screen bg-gradient-coffee px-4 py-10">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <Link
-            to="/my-orders"
-            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-gold"
-          >
-            <ArrowLeft size={16} /> Back to My Orders
-          </Link>
-          <button
-            type="button"
-            onClick={() => void tracking.refetch()}
-            disabled={tracking.isFetching || !hasToken}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-secondary border border-gold/25 text-cream hover:border-gold/60 disabled:opacity-50"
-          >
-            <RefreshCw size={13} className={tracking.isFetching ? "motion-safe:animate-spin" : ""} />
-            Refresh
-          </button>
-        </div>
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-10 md:py-14 focus:outline-none">
+      <div className="max-w-4xl mx-auto space-y-8">
+        <PageHeading
+          title={order ? headingTitle : "Order Tracking"}
+          description={order ? `Order ${order.orderNumber}` : "Follow your coffee order status and fulfillment history."}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/my-orders"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border text-xs font-medium text-foreground hover:bg-secondary transition-colors"
+              >
+                <ArrowLeft size={14} aria-hidden="true" /> Back to My Orders
+              </Link>
+              <button
+                type="button"
+                onClick={() => void tracking.refetch()}
+                disabled={tracking.isFetching || !hasToken}
+                className="inline-flex items-center gap-1.5 text-xs px-4 py-2 rounded-full bg-secondary border border-border text-foreground hover:border-primary/50 disabled:opacity-50 transition-colors"
+              >
+                <RefreshCw size={13} className={tracking.isFetching ? "motion-safe:animate-spin" : ""} aria-hidden="true" />
+                Refresh
+              </button>
+            </div>
+          }
+        />
 
         {hasToken && tracking.isLoading ? (
-          <div className="bg-card rounded-2xl p-8 gold-border space-y-4">
-            <p className="text-sm text-gold font-medium">Loading order tracking...</p>
-            <div className="h-6 w-48 bg-secondary rounded motion-safe:animate-pulse" />
-            <div className="h-40 bg-secondary rounded-xl motion-safe:animate-pulse" />
-          </div>
+          <LoadingState label="Loading order tracking..." />
         ) : !hasToken || tracking.isError || !order ? (
-          <div role="alert" className="bg-card rounded-2xl p-8 gold-border text-center space-y-4">
+          <div role="alert" className="surface-card p-8 text-center space-y-4 max-w-lg mx-auto">
             {errorInfo.isAuthError ? (
-              <ShieldAlert className="mx-auto text-destructive" size={32} />
+              <ShieldAlert className="mx-auto text-destructive" size={32} aria-hidden="true" />
             ) : errorInfo.canRetry ? (
-              <WifiOff className="mx-auto text-amber-300" size={32} />
+              <WifiOff className="mx-auto text-warning" size={32} aria-hidden="true" />
             ) : (
-              <Info className="mx-auto text-muted-foreground" size={32} />
+              <Info className="mx-auto text-muted-foreground" size={32} aria-hidden="true" />
             )}
-            <h1 className="font-serif text-2xl text-gold">{errorInfo.title}</h1>
+            <h2 className="font-serif text-2xl text-foreground">{errorInfo.title}</h2>
             <p className="text-sm text-muted-foreground">{errorInfo.message}</p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               {errorInfo.canRetry && (
                 <button
                   type="button"
                   onClick={() => void tracking.refetch()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gold text-primary-foreground text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90"
                 >
-                  <RefreshCw size={13} /> Retry
+                  <RefreshCw size={13} aria-hidden="true" /> Retry
                 </button>
               )}
               {errorInfo.isAuthError ? (
                 <Link
                   to="/auth"
-                  className="inline-block px-5 py-2 rounded-full bg-gold text-primary-foreground text-xs font-semibold"
+                  className="inline-block px-5 py-2 rounded-full bg-primary text-primary-foreground text-xs font-semibold"
                 >
                   Log In
                 </Link>
               ) : (
                 <Link
                   to="/my-orders"
-                  className="inline-block px-5 py-2 rounded-full bg-secondary border border-border text-cream text-xs font-medium"
+                  className="inline-block px-5 py-2 rounded-full bg-secondary border border-border text-foreground text-xs font-medium"
                 >
                   Back to My Orders
                 </Link>
@@ -126,14 +138,18 @@ const OrderTracking = () => {
             </div>
           </div>
         ) : (
-          <div className="bg-card rounded-2xl p-6 gold-border space-y-6">
-            <div className="space-y-3">
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <section className="lg:col-span-7 surface-card p-6 space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs text-muted-foreground uppercase tracking-wider">Order Tracking</p>
-                  <h1 className="font-serif text-2xl text-gold">{order.orderNumber}</h1>
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground uppercase tracking-[0.14em]">
+                    Order Reference
+                  </p>
+                  <h2 className="font-mono text-base font-semibold text-primary break-all">
+                    {order.orderNumber}
+                  </h2>
                   {order.createdAt && (
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground">
                       Placed {new Date(order.createdAt).toLocaleString()}
                     </p>
                   )}
@@ -148,38 +164,55 @@ const OrderTracking = () => {
                 state={tracking.connectionState}
                 lastSyncedAt={tracking.lastSyncedAt}
               />
-            </div>
 
-            {order.trackingAvailable ? (
-              <OrderTrackingTimeline status={order.status} history={order.statusHistory} />
-            ) : (
-              <div className="flex items-start gap-3 p-4 rounded-xl bg-purple-500/10 border border-purple-400/30 text-purple-200 text-sm">
-                <Info size={18} className="shrink-0 mt-0.5" />
-                <p>{order.message || "Live tracking is unavailable for this historical order."}</p>
-              </div>
-            )}
+              {order.trackingAvailable ? (
+                <OrderTrackingTimeline status={order.status} history={order.statusHistory} />
+              ) : (
+                <div className="flex items-start gap-3 p-4 rounded-xl bg-secondary/60 border border-border text-warm-cream text-sm">
+                  <Info size={18} className="shrink-0 mt-0.5 text-primary" aria-hidden="true" />
+                  <p>
+                    {order.message ||
+                      "This order was created before enhanced tracking was introduced. Some tracking and payment information may not be available."}
+                  </p>
+                </div>
+              )}
+            </section>
 
-            <div className="border-t border-border pt-4 space-y-2">
-              <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Order Items
+            <aside className="lg:col-span-5 surface-card p-6 space-y-4">
+              <h2 className="font-serif text-xl font-semibold text-foreground">
+                Order Summary
               </h2>
-              <ul className="divide-y divide-border/50 text-sm">
+              <ul className="divide-y divide-border/60 text-sm">
                 {order.items.map((item, idx) => (
-                  <li key={`${item.id}-${idx}`} className="py-2 flex justify-between gap-3">
-                    <span className="text-cream">{item.quantity}× {item.name}</span>
-                    <span className="text-gold font-medium">₹{item.price * item.quantity}</span>
+                  <li key={`${item.id}-${idx}`} className="py-2.5 flex justify-between gap-3">
+                    <span className="text-foreground numeric-tabular">
+                      {item.quantity}× {item.name}
+                    </span>
+                    <span className="text-warm-cream font-medium numeric-tabular shrink-0">
+                      ₹{item.price * item.quantity}
+                    </span>
                   </li>
                 ))}
               </ul>
-              <div className="border-t border-gold/30 pt-2 flex justify-between font-semibold text-base">
-                <span className="text-cream">Total</span>
-                <span className="text-gold">₹{order.total}</span>
+              <div className="border-t border-border pt-3 flex justify-between items-baseline">
+                <span className="text-sm font-medium text-muted-foreground">Total (INR)</span>
+                <span className="text-2xl font-semibold text-primary numeric-tabular">₹{order.total}</span>
               </div>
-            </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {order.paymentStatus === "test_paid" ||
+                order.paymentStatus === "test_refund_pending" ||
+                order.paymentStatus === "test_partially_refunded" ||
+                order.paymentStatus === "test_refunded"
+                  ? "Test payment — simulated transaction. No real money was charged."
+                  : order.paymentStatus === "demo_unpaid"
+                  ? "Demo order — no real payment collected."
+                  : "Historical payment status preserved as recorded."}
+              </p>
+            </aside>
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 };
 

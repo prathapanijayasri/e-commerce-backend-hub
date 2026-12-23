@@ -16,19 +16,38 @@ import {
 import { useAdminAnalytics } from "@/hooks/useAdmin";
 import DateRangeFilter from "@/components/admin/DateRangeFilter";
 import StatCard from "@/components/admin/StatCard";
-import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import { PageHeading, LoadingState, ErrorState } from "@/components/design-system/FeedbackStates";
 
-const COLORS = ["#d4af37", "#10b981", "#f59e0b", "#60a5fa", "#ef4444", "#a78bfa"];
+const COLORS = [
+  "hsl(var(--chart-1))",
+  "hsl(var(--chart-2))",
+  "hsl(var(--chart-3))",
+  "hsl(var(--chart-4))",
+  "hsl(var(--chart-5))",
+  "hsl(var(--sage))",
+];
+
+const TOOLTIP_STYLE = {
+  background: "hsl(var(--card))",
+  border: "1px solid hsl(var(--border))",
+  color: "hsl(var(--foreground))",
+};
 
 const Analytics = () => {
   const [range, setRange] = useState("30d");
   const query = useAdminAnalytics({ range });
 
   if (query.isLoading) {
-    return <div className="h-64 bg-card rounded-2xl animate-pulse" />;
+    return <LoadingState label="Loading analytics…" />;
   }
   if (query.isError || !query.data) {
-    return <AdminEmptyState title="Unable to load analytics" description={(query.error as Error)?.message || "Try again."} />;
+    return (
+      <ErrorState
+        title="Unable to load analytics"
+        description={(query.error as Error)?.message || "Try again."}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const safeNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -51,100 +70,96 @@ const Analytics = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl text-gold">Analytics</h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            MongoDB aggregations from order snapshots. Demo activity is isolated from verified revenue.
-          </p>
-        </div>
-        <DateRangeFilter value={range} onChange={setRange} />
-      </div>
+      <PageHeading
+        title="Analytics"
+        description="MongoDB aggregations from order snapshots. Demo activity and simulated payments are isolated from verified real revenue."
+        action={<DateRangeFilter value={range} onChange={setRange} />}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Verified Revenue" value={`₹${safeNum(summary.verifiedRevenue).toFixed(0)}`} tone="success" />
         <StatCard label="Avg Verified Order" value={`₹${safeNum(summary.averageVerifiedOrderValue).toFixed(0)}`} />
         <StatCard label="Demo Orders" value={safeNum(summary.demoOrders)} tone="warning" />
-        <StatCard label="Demo Order Value" value={`₹${safeNum(summary.demoOrderValue).toFixed(0)}`} tone="warning" />
+        <StatCard label="Demo Order Value" value={`₹${safeNum(summary.demoOrderValue).toFixed(0)}`} sublabel="NOT real revenue" tone="warning" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3 min-w-0">
-          <h2 className="font-serif text-lg text-cream">Order Volume Trend</h2>
+        <section className="surface-card p-5 space-y-3 min-w-0" aria-label="Order volume trend chart">
+          <h2 className="font-serif text-lg text-foreground">Order Volume Trend</h2>
           {dailyTrends.length === 0 ? (
             <p className="text-xs text-muted-foreground py-12 text-center">No orders in this period.</p>
           ) : (
-            <div className="w-full h-[240px] min-h-[240px] min-w-0">
+            <div className="w-full h-[240px] min-h-[240px] min-w-0" role="img" aria-label="Line chart of demo and total orders over time">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={dailyTrends}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                  <XAxis dataKey="date" tick={{ fill: "#aaa", fontSize: 11 }} />
-                  <YAxis tick={{ fill: "#aaa", fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: "#1b1411", border: "1px solid #d4af37" }} />
-                  <Line type="monotone" dataKey="demoOrders" name="Demo Orders" stroke="#f59e0b" strokeWidth={2} />
-                  <Line type="monotone" dataKey="totalOrders" name="Total Orders" stroke="#d4af37" strokeWidth={2} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="date" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Line type="monotone" dataKey="demoOrders" name="Demo Orders" stroke="hsl(var(--warning))" strokeWidth={2} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="totalOrders" name="Total Orders" stroke="hsl(var(--primary))" strokeWidth={2} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3 min-w-0">
-          <h2 className="font-serif text-lg text-cream">Category Units Sold</h2>
+        <section className="surface-card p-5 space-y-3 min-w-0" aria-label="Category units sold chart">
+          <h2 className="font-serif text-lg text-foreground">Category Units Sold</h2>
           {categoryPerformance.length === 0 ? (
             <p className="text-xs text-muted-foreground py-12 text-center">No category data in this period.</p>
           ) : (
-            <div className="w-full h-[240px] min-h-[240px] min-w-0">
+            <div className="w-full h-[240px] min-h-[240px] min-w-0" role="img" aria-label="Bar chart of units sold by category">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={categoryPerformance}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                  <XAxis dataKey="category" tick={{ fill: "#aaa", fontSize: 11 }} />
-                  <YAxis tick={{ fill: "#aaa", fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: "#1b1411", border: "1px solid #d4af37" }} />
-                  <Bar dataKey="unitsSold" name="Units Sold" fill="#d4af37" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="category" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                  <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="unitsSold" name="Units Sold" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3 min-w-0">
-          <h2 className="font-serif text-lg text-cream">Orders by Status</h2>
+        <section className="surface-card p-5 space-y-3 min-w-0" aria-label="Orders by status chart">
+          <h2 className="font-serif text-lg text-foreground">Orders by Status</h2>
           {ordersByStatus.length === 0 ? (
             <p className="text-xs text-muted-foreground py-12 text-center">No status data in this period.</p>
           ) : (
-            <div className="w-full h-[240px] min-h-[240px] min-w-0">
+            <div className="w-full h-[240px] min-h-[240px] min-w-0" role="img" aria-label="Donut chart of order counts by fulfillment status">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={ordersByStatus} dataKey="count" nameKey="status" cx="50%" cy="50%" innerRadius={50} outerRadius={85}>
+                  <Pie data={ordersByStatus} dataKey="count" nameKey="status" cx="50%" cy="50%" innerRadius={50} outerRadius={85} isAnimationActive={false}>
                     {ordersByStatus.map((entry, idx) => (
                       <Cell key={entry.status} fill={COLORS[idx % COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={{ background: "#1b1411", border: "1px solid #d4af37" }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </section>
 
-        <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-4">
-          <h2 className="font-serif text-lg text-cream">Inventory Availability (Demo Pool)</h2>
+        <section className="surface-card p-5 space-y-4">
+          <h2 className="font-serif text-lg text-foreground">Inventory Availability (Demo Pool)</h2>
           <div className="grid grid-cols-3 gap-3 text-center pt-6">
-            <div className="bg-secondary rounded-xl p-4">
-              <p className="text-2xl font-serif text-emerald-400">{inventoryOverview.inStock}</p>
+            <div className="bg-secondary border border-border/60 rounded-xl p-4">
+              <p className="text-2xl font-serif text-success numeric-tabular">{inventoryOverview.inStock}</p>
               <p className="text-xs text-muted-foreground mt-1">In Stock</p>
             </div>
-            <div className="bg-secondary rounded-xl p-4">
-              <p className="text-2xl font-serif text-amber-300">{inventoryOverview.lowStock}</p>
+            <div className="bg-secondary border border-border/60 rounded-xl p-4">
+              <p className="text-2xl font-serif text-warning numeric-tabular">{inventoryOverview.lowStock}</p>
               <p className="text-xs text-muted-foreground mt-1">Low Stock</p>
             </div>
-            <div className="bg-secondary rounded-xl p-4">
-              <p className="text-2xl font-serif text-destructive">{inventoryOverview.outOfStock}</p>
+            <div className="bg-secondary border border-border/60 rounded-xl p-4">
+              <p className="text-2xl font-serif text-destructive numeric-tabular">{inventoryOverview.outOfStock}</p>
               <p className="text-xs text-muted-foreground mt-1">Out of Stock</p>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

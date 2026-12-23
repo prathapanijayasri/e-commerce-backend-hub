@@ -9,6 +9,7 @@ import {
 } from "@/hooks/useAdmin";
 import StatusBadge from "@/components/admin/StatusBadge";
 import AdminEmptyState from "@/components/admin/AdminEmptyState";
+import { PageHeading, LoadingState, ErrorState } from "@/components/design-system/FeedbackStates";
 
 interface ProductFormState {
   productCode: string;
@@ -141,40 +142,38 @@ const Products = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-3xl text-gold">Products</h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Canonical coffee catalog. Soft-archival preserves historical orders and carts.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold to-gold-light text-primary-foreground text-sm font-semibold"
-        >
-          <Plus size={16} /> Add Product
-        </button>
-      </div>
+      <PageHeading
+        title="Products"
+        description="Canonical coffee catalog. Soft-archival preserves historical orders and carts."
+        action={
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus size={16} aria-hidden="true" /> Add Product
+          </button>
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products..."
+            placeholder="Search products…"
             aria-label="Search admin products"
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-card border border-gold/20 text-sm text-cream"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-card border border-border text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         <select
           aria-label="Filter by category"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-card border border-gold/20 text-sm text-cream"
+          className="px-3 py-2 rounded-xl bg-card border border-border text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="all">All categories</option>
           <option value="Hot Coffee">Hot Coffee</option>
@@ -185,7 +184,7 @@ const Products = () => {
           aria-label="Filter by status"
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-card border border-gold/20 text-sm text-cream"
+          className="px-3 py-2 rounded-xl bg-card border border-border text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <option value="all">Active &amp; Archived</option>
           <option value="active">Active only</option>
@@ -195,8 +194,8 @@ const Products = () => {
 
       {/* Inline Create/Edit Form */}
       {showForm && (
-        <form onSubmit={(e) => void handleSubmit(e)} className="bg-card border border-gold/30 rounded-2xl p-5 space-y-4">
-          <h2 className="font-serif text-xl text-cream">{editingId ? `Edit ${editingId}` : "Add New Product"}</h2>
+        <form onSubmit={(e) => void handleSubmit(e)} className="surface-card border-primary/40 p-5 space-y-4">
+          <h2 className="font-serif text-xl text-foreground">{editingId ? `Edit ${editingId}` : "Add New Product"}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
             {!editingId && (
               <label className="space-y-1">
@@ -206,7 +205,7 @@ const Products = () => {
                   value={form.productCode}
                   onChange={(e) => setForm({ ...form, productCode: e.target.value })}
                   placeholder="e.g. vanilla-latte"
-                  className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                  className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </label>
             )}
@@ -216,7 +215,7 @@ const Products = () => {
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1">
@@ -225,7 +224,7 @@ const Products = () => {
                 required
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1">
@@ -237,7 +236,7 @@ const Products = () => {
                 min="0"
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground numeric-tabular focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1">
@@ -246,7 +245,7 @@ const Products = () => {
                 required
                 value={form.image}
                 onChange={(e) => setForm({ ...form, image: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1">
@@ -255,7 +254,7 @@ const Products = () => {
                 value={form.allergens}
                 onChange={(e) => setForm({ ...form, allergens: e.target.value })}
                 placeholder="unknown"
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1 sm:col-span-2">
@@ -264,7 +263,7 @@ const Products = () => {
                 required
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
             <label className="space-y-1">
@@ -274,16 +273,16 @@ const Products = () => {
                 min="0"
                 value={form.lowStockThreshold}
                 onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-cream"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground numeric-tabular focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-cream">
+          <label className="inline-flex items-center gap-2 text-xs text-foreground">
             <input
               type="checkbox"
               checked={form.isAvailable}
               onChange={(e) => setForm({ ...form, isAvailable: e.target.checked })}
-              className="accent-gold"
+              className="accent-primary"
             />
             Available on storefront
           </label>
@@ -291,14 +290,14 @@ const Products = () => {
             <button
               type="submit"
               disabled={createMutation.isPending || updateMutation.isPending}
-              className="px-4 py-2 rounded-xl bg-gold text-primary-foreground text-xs font-semibold"
+              className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {editingId ? "Save Changes" : "Create Product"}
             </button>
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-xl bg-secondary text-cream text-xs"
+              className="px-4 py-2 rounded-xl bg-secondary border border-border text-foreground text-xs hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Cancel
             </button>
@@ -307,10 +306,18 @@ const Products = () => {
       )}
 
       {/* Table */}
-      {items.length === 0 ? (
+      {productsQuery.isLoading ? (
+        <LoadingState label="Loading products…" />
+      ) : productsQuery.isError ? (
+        <ErrorState
+          title="Unable to load products"
+          description={(productsQuery.error as Error)?.message || "Please retry."}
+          onRetry={() => void productsQuery.refetch()}
+        />
+      ) : items.length === 0 ? (
         <AdminEmptyState title="No products match filters" description="Try adjusting search or category filters." />
       ) : (
-        <div className="bg-card border border-gold/15 rounded-2xl overflow-x-auto">
+        <div className="surface-card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -326,35 +333,37 @@ const Products = () => {
             <tbody className="divide-y divide-border/50">
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td className="p-4 font-medium text-cream">{p.name}</td>
-                  <td className="p-4 font-mono text-xs text-gold">{p.productCode || p.id}</td>
+                  <td className="p-4 font-medium text-foreground">{p.name}</td>
+                  <td className="p-4 font-mono text-xs text-primary">{p.productCode || p.id}</td>
                   <td className="p-4 text-xs text-muted-foreground">{p.category}</td>
-                  <td className="p-4 text-cream">₹{p.price}</td>
-                  <td className="p-4 text-xs text-cream">{p.demoStock ?? 0}</td>
+                  <td className="p-4 text-foreground numeric-tabular whitespace-nowrap">₹{p.price}</td>
+                  <td className="p-4 text-xs text-foreground numeric-tabular">{p.demoStock ?? 0}</td>
                   <td className="p-4"><StatusBadge status={p.status || "active"} /></td>
-                  <td className="p-4 text-right space-x-2">
+                  <td className="p-4 text-right space-x-2 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-secondary text-xs text-cream hover:text-gold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-secondary border border-border text-xs text-foreground hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <Pencil size={12} /> Edit
+                      <Pencil size={12} aria-hidden="true" /> Edit
                     </button>
                     {p.status === "archived" ? (
                       <button
                         type="button"
+                        disabled={archiveMutation.isPending}
                         onClick={() => void handleArchiveToggle(p.productCode || p.id, false)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-xs text-emerald-300"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-success/15 border border-success/30 text-xs text-success disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <RotateCcw size={12} /> Restore
+                        <RotateCcw size={12} aria-hidden="true" /> Restore
                       </button>
                     ) : (
                       <button
                         type="button"
+                        disabled={archiveMutation.isPending}
                         onClick={() => void handleArchiveToggle(p.productCode || p.id, true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/15 text-xs text-destructive"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive/15 border border-destructive/30 text-xs text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <Archive size={12} /> Archive
+                        <Archive size={12} aria-hidden="true" /> Archive
                       </button>
                     )}
                   </td>

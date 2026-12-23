@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
 import { useAdminMe } from "@/hooks/useAdmin";
+import { PageHeading } from "@/components/design-system/FeedbackStates";
 
 const Settings = () => {
   const { data } = useAdminMe();
@@ -15,6 +16,8 @@ const Settings = () => {
     qc.removeQueries({ queryKey: ["recommendations"] });
     void qc.cancelQueries({ queryKey: ["preferences"] });
     qc.removeQueries({ queryKey: ["preferences"] });
+    void qc.cancelQueries({ queryKey: ["payments"] });
+    qc.removeQueries({ queryKey: ["payments"] });
     localStorage.removeItem("token");
     localStorage.removeItem("sip_and_soothe_user_id");
     navigate("/auth");
@@ -22,35 +25,33 @@ const Settings = () => {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="font-serif text-3xl text-gold">Settings</h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Administrator session summary. Server secrets and environment variables are never exposed.
-        </p>
-      </div>
+      <PageHeading
+        title="Settings"
+        description="Read-only administrator session and system configuration summary. Server secrets and environment variables are never exposed."
+      />
 
-      <div className="bg-card border border-gold/15 rounded-2xl p-6 space-y-4">
-        <h2 className="font-serif text-lg text-cream">Administrator Account</h2>
+      <section className="surface-card p-6 space-y-4">
+        <h2 className="font-serif text-lg text-foreground">Administrator Account</h2>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">Name</dt>
-            <dd className="text-cream font-medium">{data?.administrator.name || "—"}</dd>
+            <dd className="text-foreground font-medium">{data?.administrator.name || "—"}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Email</dt>
-            <dd className="text-cream font-medium">{data?.administrator.email || "—"}</dd>
+            <dd className="text-foreground font-medium">{data?.administrator.email || "—"}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Role</dt>
-            <dd className="text-gold font-medium uppercase">{data?.administrator.role || "admin"}</dd>
+            <dd className="text-primary font-medium uppercase">{data?.administrator.role || "admin"}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Business Timezone</dt>
-            <dd className="text-cream font-medium">{data?.businessTimezone || "Asia/Kolkata"}</dd>
+            <dd className="text-foreground font-medium">{data?.businessTimezone || "Asia/Kolkata"}</dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Portal Version</dt>
-            <dd className="text-cream font-medium">{data?.version || "1.0.0"}</dd>
+            <dd className="text-foreground font-medium numeric-tabular">{data?.version || "1.0.0"}</dd>
           </div>
         </dl>
 
@@ -58,12 +59,42 @@ const Settings = () => {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-destructive/15 text-destructive border border-destructive/30 text-sm font-medium hover:bg-destructive/25"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-destructive/15 text-destructive border border-destructive/30 text-sm font-medium hover:bg-destructive/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <LogOut size={15} /> Log out of Admin Portal
+            <LogOut size={15} aria-hidden="true" /> Log out of Admin Portal
           </button>
         </div>
-      </div>
+      </section>
+
+      <section className="surface-card p-6 space-y-3" aria-labelledby="system-config-heading">
+        <h2 id="system-config-heading" className="font-serif text-lg text-foreground flex items-center gap-2">
+          <ShieldCheck size={18} className="text-primary" aria-hidden="true" />
+          Approved Deployment Scope (Static Policy)
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Policy summary only — runtime environment flags are managed outside this portal and are not queried here.
+        </p>
+        <dl className="space-y-2.5 text-sm">
+          <div className="flex items-center justify-between gap-4 border-b border-border/50 pb-2">
+            <dt className="text-muted-foreground">Production Razorpay Payments</dt>
+            <dd className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-secondary border border-border text-soft-beige">
+              Current approved deployment scope: Razorpay disabled
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-4 border-b border-border/50 pb-2">
+            <dt className="text-muted-foreground">AI Business Analyst Mode</dt>
+            <dd className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary">
+              Strictly Read-Only (12 Tools)
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-muted-foreground">Customer AI Barista</dt>
+            <dd className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
+              Separate Context (11 Tools)
+            </dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 };

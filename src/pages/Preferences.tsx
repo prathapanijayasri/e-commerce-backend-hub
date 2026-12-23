@@ -6,6 +6,7 @@ import { ArrowLeft, RotateCcw, Save } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 import { useProducts } from "@/hooks/useProducts";
 import { CustomerPreferences } from "@/hooks/useRecommendations";
+import { LoadingState, PageHeading } from "@/components/design-system/FeedbackStates";
 
 const CATEGORY_OPTIONS = ["Hot Coffee", "Cold Beverages", "Tea & Specialty"];
 const TEMP_OPTIONS = ["hot", "cold"];
@@ -161,73 +162,81 @@ const Preferences = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-coffee flex items-center justify-center">
-        <p className="text-cream text-lg">Loading preferences...</p>
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background flex items-center justify-center px-4 focus:outline-none">
+        <div className="max-w-md w-full">
+          <LoadingState label="Loading preferences…" />
+        </div>
+      </main>
     );
   }
 
   const catalog = productsQuery.data?.items || [];
 
   return (
-    <div className="min-h-screen bg-gradient-coffee px-4 py-10">
-      <div className="max-w-3xl mx-auto">
-        <Link to="/" className="text-muted-foreground hover:text-gold inline-flex items-center gap-2 mb-6">
-          <ArrowLeft size={18} /> Back to Home
-        </Link>
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-10 md:py-14 focus:outline-none">
+      <div className="max-w-3xl mx-auto space-y-8">
+        <PageHeading
+          title="Coffee Preferences"
+          description="Control how Sip & Soothe personalizes recommendations. Resetting never deletes your account or order history."
+          action={
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border text-sm text-foreground hover:bg-secondary transition-colors"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              Back to Home
+            </Link>
+          }
+        />
 
-        <h1 className="font-serif text-4xl text-gold mb-2">Coffee Preferences</h1>
-        <p className="text-muted-foreground text-sm mb-8">
-          Control how Sip & Soothe personalizes recommendations. Resetting never deletes your account or order history.
-        </p>
-
-        <form onSubmit={handleSave} className="space-y-6 bg-card rounded-2xl p-6 md:p-8 shadow-2xl gold-border">
+        <form onSubmit={handleSave} className="space-y-6 surface-card p-6 md:p-8">
           {/* Privacy & Consent */}
-          <div className="space-y-3 pb-5 border-b border-gold/20">
-            <h2 className="font-serif text-xl text-gold">Personalization & Privacy</h2>
-            <label className="flex items-center justify-between gap-4 text-cream text-sm">
+          <div className="space-y-3 pb-5 border-b border-border">
+            <h2 className="font-serif text-xl font-semibold text-foreground">Personalization &amp; Privacy</h2>
+            <label className="flex items-center justify-between gap-4 text-foreground text-sm cursor-pointer">
               <span>Enable personalized recommendations</span>
               <input
                 type="checkbox"
                 checked={personalizationEnabled}
                 onChange={(e) => setPersonalizationEnabled(e.target.checked)}
-                className="accent-amber-500 w-4 h-4"
+                className="accent-primary w-4 h-4"
               />
             </label>
-            <label className="flex items-center justify-between gap-4 text-cream text-sm">
+            <label className="flex items-center justify-between gap-4 text-foreground text-sm cursor-pointer">
               <span>Allow order-history analysis for suggestions (opt-in)</span>
               <input
                 type="checkbox"
                 checked={orderHistoryConsent}
                 onChange={(e) => setOrderHistoryConsent(e.target.checked)}
-                className="accent-amber-500 w-4 h-4"
+                className="accent-primary w-4 h-4"
               />
             </label>
-            <label className="flex items-center justify-between gap-4 text-cream text-sm opacity-75">
+            <label className="flex items-center justify-between gap-4 text-muted-foreground text-sm">
               <span>Allow optional behavioral personalization (not yet active — no events collected)</span>
               <input
                 type="checkbox"
                 checked={behavioralConsent}
                 disabled
                 onChange={(e) => setBehavioralConsent(e.target.checked)}
-                className="accent-amber-500 w-4 h-4"
+                className="accent-primary w-4 h-4"
               />
             </label>
           </div>
 
           {/* Categories */}
           <div>
-            <p className="text-sm text-gold font-medium mb-2">Preferred Categories</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-sm text-primary font-medium mb-2">Preferred Categories</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Preferred categories">
               {CATEGORY_OPTIONS.map((cat) => (
                 <button
                   type="button"
                   key={cat}
+                  aria-pressed={preferredCategories.includes(cat)}
                   onClick={() => toggleValue(preferredCategories, cat, setPreferredCategories)}
-                  className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs border transition-colors ${
                     preferredCategories.includes(cat)
-                      ? "bg-gold text-primary-foreground border-gold"
-                      : "bg-secondary text-cream border-gold/20"
+                      ? "bg-primary text-primary-foreground border-primary font-medium"
+                      : "bg-secondary text-foreground border-border hover:border-primary/50"
                   }`}
                 >
                   {cat}
@@ -239,17 +248,18 @@ const Preferences = () => {
           {/* Temperature & Caffeine */}
           <div className="grid sm:grid-cols-2 gap-6">
             <div>
-              <p className="text-sm text-gold font-medium mb-2">Temperature</p>
-              <div className="flex gap-2">
+              <p className="text-sm text-primary font-medium mb-2">Temperature</p>
+              <div className="flex gap-2" role="group" aria-label="Temperature preference">
                 {TEMP_OPTIONS.map((t) => (
                   <button
                     type="button"
                     key={t}
+                    aria-pressed={preferredTemperatures.includes(t)}
                     onClick={() => toggleValue(preferredTemperatures, t, setPreferredTemperatures)}
                     className={`px-4 py-1.5 rounded-full text-xs capitalize border transition-colors ${
                       preferredTemperatures.includes(t)
-                        ? "bg-gold text-primary-foreground border-gold"
-                        : "bg-secondary text-cream border-gold/20"
+                        ? "bg-primary text-primary-foreground border-primary font-medium"
+                        : "bg-secondary text-foreground border-border hover:border-primary/50"
                     }`}
                   >
                     {t}
@@ -259,14 +269,14 @@ const Preferences = () => {
             </div>
 
             <div>
-              <label htmlFor="caffeine" className="block text-sm text-gold font-medium mb-2">
+              <label htmlFor="caffeine" className="block text-sm text-primary font-medium mb-2">
                 Caffeine Preference
               </label>
               <select
                 id="caffeine"
                 value={caffeinePreference}
                 onChange={(e) => setCaffeinePreference(e.target.value as typeof caffeinePreference)}
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-gold/20 text-cream text-sm"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground text-sm"
               >
                 {CAFFEINE_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -279,17 +289,18 @@ const Preferences = () => {
 
           {/* Flavors */}
           <div>
-            <p className="text-sm text-gold font-medium mb-2">Preferred Flavors</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="text-sm text-primary font-medium mb-2">Preferred Flavors</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Preferred flavors">
               {FLAVOR_OPTIONS.map((flavor) => (
                 <button
                   type="button"
                   key={flavor}
+                  aria-pressed={preferredFlavors.includes(flavor)}
                   onClick={() => toggleValue(preferredFlavors, flavor, setPreferredFlavors)}
-                  className={`px-3 py-1.5 rounded-full text-xs capitalize border transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs capitalize border transition-colors ${
                     preferredFlavors.includes(flavor)
-                      ? "bg-gold text-primary-foreground border-gold"
-                      : "bg-secondary text-cream border-gold/20"
+                      ? "bg-primary text-primary-foreground border-primary font-medium"
+                      : "bg-secondary text-foreground border-border hover:border-primary/50"
                   }`}
                 >
                   {flavor}
@@ -301,7 +312,7 @@ const Preferences = () => {
           {/* Budget Range */}
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="minBudget" className="block text-sm text-gold font-medium mb-1">
+              <label htmlFor="minBudget" className="block text-sm text-primary font-medium mb-1">
                 Min Budget (₹)
               </label>
               <input
@@ -311,11 +322,11 @@ const Preferences = () => {
                 value={minBudget}
                 onChange={(e) => setMinBudget(e.target.value)}
                 placeholder="Optional"
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-gold/20 text-cream text-sm"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground text-sm numeric-tabular"
               />
             </div>
             <div>
-              <label htmlFor="maxBudget" className="block text-sm text-gold font-medium mb-1">
+              <label htmlFor="maxBudget" className="block text-sm text-primary font-medium mb-1">
                 Max Budget (₹)
               </label>
               <input
@@ -325,7 +336,7 @@ const Preferences = () => {
                 value={maxBudget}
                 onChange={(e) => setMaxBudget(e.target.value)}
                 placeholder="Optional"
-                className="w-full px-3 py-2 rounded-xl bg-secondary border border-gold/20 text-cream text-sm"
+                className="w-full px-3 py-2 rounded-xl bg-secondary border border-border text-foreground text-sm numeric-tabular"
               />
             </div>
           </div>
@@ -333,17 +344,18 @@ const Preferences = () => {
           {/* Favorite Drinks */}
           {catalog.length > 0 && (
             <div>
-              <p className="text-sm text-gold font-medium mb-2">Favorite Drinks</p>
-              <div className="flex flex-wrap gap-2">
+              <p className="text-sm text-primary font-medium mb-2">Favorite Drinks</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Favorite drinks">
                 {catalog.map((p) => (
                   <button
                     type="button"
                     key={p.id}
+                    aria-pressed={favoriteProductCodes.includes(p.id)}
                     onClick={() => toggleValue(favoriteProductCodes, p.id, setFavoriteProductCodes)}
-                    className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs border transition-colors ${
                       favoriteProductCodes.includes(p.id)
-                        ? "bg-gold text-primary-foreground border-gold"
-                        : "bg-secondary text-cream border-gold/20"
+                        ? "bg-primary text-primary-foreground border-primary font-medium"
+                        : "bg-secondary text-foreground border-border hover:border-primary/50"
                     }`}
                   >
                     {p.name}
@@ -354,26 +366,26 @@ const Preferences = () => {
           )}
 
           {/* Actions */}
-          <div className="flex flex-wrap gap-3 pt-4 border-t border-gold/20">
+          <div className="flex flex-wrap gap-3 pt-4 border-t border-border">
             <button
               type="submit"
               disabled={saving}
-              className="px-6 py-2.5 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold text-sm flex items-center gap-2 disabled:opacity-50"
+              className="px-6 py-2.5 rounded-full bg-primary text-primary-foreground font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50"
             >
-              <Save size={15} /> {saving ? "Saving..." : "Save Preferences"}
+              <Save size={15} aria-hidden="true" /> {saving ? "Saving…" : "Save Preferences"}
             </button>
             <button
               type="button"
               onClick={() => void handleReset()}
               disabled={resetting}
-              className="px-5 py-2.5 rounded-full border border-destructive/50 text-destructive text-sm font-medium flex items-center gap-2 hover:bg-destructive/10 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-full border border-destructive/50 text-destructive text-sm font-medium inline-flex items-center gap-2 hover:bg-destructive/10 disabled:opacity-50"
             >
-              <RotateCcw size={15} /> {resetting ? "Resetting..." : "Reset Preferences"}
+              <RotateCcw size={15} aria-hidden="true" /> {resetting ? "Resetting…" : "Reset Preferences"}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </main>
   );
 };
 

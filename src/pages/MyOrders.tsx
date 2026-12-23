@@ -1,191 +1,193 @@
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "@/config";
+import { EmptyState, ErrorState, LoadingState, PageHeading } from "@/components/design-system/FeedbackStates";
+import StatusBadge from "@/components/admin/StatusBadge";
 
 interface OrderItemRecord {
-    id?: string;
-    name: string;
-    quantity: number;
-    price: number;
+  id?: string;
+  name: string;
+  quantity: number;
+  price: number;
 }
 
 interface OrderRecord {
-    _id: string;
-    orderNumber?: string;
-    status?: string;
-    items: OrderItemRecord[];
-    total: number;
-    paymentStatus?:
-        | "demo_unpaid"
-        | "pending"
-        | "paid"
-        | "test_paid"
-        | "test_refund_pending"
-        | "test_partially_refunded"
-        | "test_refunded"
-        | "failed";
-    paymentId?: string | null;
-    createdAt: string;
+  _id: string;
+  orderNumber?: string;
+  status?: string;
+  items: OrderItemRecord[];
+  total: number;
+  paymentStatus?:
+    | "demo_unpaid"
+    | "pending"
+    | "paid"
+    | "test_paid"
+    | "test_refund_pending"
+    | "test_partially_refunded"
+    | "test_refunded"
+    | "failed";
+  paymentId?: string | null;
+  createdAt: string;
 }
 
 const MyOrders = () => {
-    const [orders, setOrders] = useState<OrderRecord[]>([]);
-    const [loading, setLoading] = useState(true);
-    const navigate = useNavigate();
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const navigate = useNavigate();
 
-    const fetchOrders = useCallback(async (token: string) => {
-        try {
-            const response = await fetch(
-                `${API_BASE_URL}/api/orders/my-orders`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
+  const fetchOrders = useCallback(async (token: string) => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/orders/my-orders`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-            const data = (await response.json()) as OrderRecord[] | { message?: string };
+      const data = (await response.json()) as OrderRecord[] | { message?: string };
 
-            if (response.status === 401) {
-                localStorage.removeItem("token");
-                toast.error("Session expired. Please login again.");
-                navigate("/auth");
-                return;
-            }
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        toast.error("Session expired. Please login again.");
+        navigate("/auth");
+        return;
+      }
 
-            if (!response.ok) {
-                const msg = !Array.isArray(data) && data.message ? data.message : "Failed to fetch orders";
-                throw new Error(msg);
-            }
+      if (!response.ok) {
+        const msg = !Array.isArray(data) && data.message ? data.message : "Failed to fetch orders";
+        throw new Error(msg);
+      }
 
-            setOrders(Array.isArray(data) ? data : []);
-        } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to fetch orders");
-        } finally {
-            setLoading(false);
-        }
-    }, [navigate]);
-
-    useEffect(() => {
-        const token = localStorage.getItem("token");
-        if (!token) {
-            toast.error("Please login first");
-            navigate("/auth");
-            return;
-        }
-        fetchOrders(token);
-    }, [navigate, fetchOrders]);
-
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-coffee flex items-center justify-center">
-                <h2 className="text-white text-2xl">Loading...</h2>
-            </div>
-        );
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to fetch orders";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
     }
+  }, [navigate]);
 
-    return (
-        <div className="min-h-screen bg-gradient-coffee p-8">
-            <div className="max-w-4xl mx-auto">
-                <div className="flex justify-between items-center mb-8">
-                    <h1 className="text-4xl text-gold font-bold">
-                        My Orders
-                    </h1>
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      toast.error("Please login first");
+      navigate("/auth");
+      return;
+    }
+    void fetchOrders(token);
+  }, [navigate, fetchOrders]);
 
-                    <Link
-                        to="/"
-                        className="px-4 py-2 bg-gold text-black rounded-lg font-semibold"
-                    >
-                        Back Home
-                    </Link>
+  return (
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-10 md:py-14 focus:outline-none">
+      <div className="max-w-4xl mx-auto space-y-8">
+        <PageHeading
+          title="My Orders"
+          description="Review your demo orders, simulated Test Mode orders, and live fulfillment status."
+          action={
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border text-sm text-foreground hover:bg-secondary transition-colors"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              Back to Home
+            </Link>
+          }
+        />
+
+        {loading ? (
+          <LoadingState label="Loading your orders…" />
+        ) : errorMsg ? (
+          <ErrorState
+            title="Unable to load orders"
+            description={errorMsg}
+            onRetry={() => {
+              const token = localStorage.getItem("token");
+              if (token) void fetchOrders(token);
+            }}
+          />
+        ) : orders.length === 0 ? (
+          <EmptyState
+            title="No orders yet"
+            description="When you place a demo or simulated Test Mode order, it will appear here."
+            action={
+              <Link
+                to="/"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90"
+              >
+                <ShoppingBag size={15} aria-hidden="true" />
+                Explore Menu
+              </Link>
+            }
+          />
+        ) : (
+          <div className="space-y-5">
+            {orders.map((order) => (
+              <article key={order._id} className="surface-card p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                      Order
+                    </p>
+                    <h2 className="font-mono text-sm sm:text-base font-semibold text-primary break-all">
+                      {order.orderNumber || order._id}
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(order.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+
+                  <div className="sm:text-right space-y-2">
+                    <p className="text-2xl font-semibold text-warm-cream numeric-tabular">
+                      ₹{order.total}
+                    </p>
+                    <div className="flex flex-wrap sm:justify-end gap-2">
+                      {order.status && <StatusBadge status={order.status} />}
+                      <StatusBadge status={order.paymentStatus || "legacy_unverified"} />
+                    </div>
+                  </div>
                 </div>
 
-                {orders.length === 0 ? (
-                    <div className="bg-card p-6 rounded-xl text-center">
-                        <p className="text-white text-lg">
-                            No orders found
-                        </p>
-                    </div>
-                ) : (
-                    <div className="space-y-6">
-                        {orders.map((order) => (
-                            <div
-                                key={order._id}
-                                className="bg-card p-6 rounded-xl shadow-lg"
-                            >
-                                <div className="flex justify-between mb-4">
-                                    <div>
-                                        <h3 className="text-gold text-xl font-bold">
-                                            Order ID
-                                        </h3>
+                <ul className="border-t border-border/70 pt-4 space-y-2 text-sm">
+                  {order.items.map((item, index) => (
+                    <li key={item.id || index} className="flex justify-between text-foreground">
+                      <span>
+                        {item.name} × <span className="numeric-tabular">{item.quantity}</span>
+                      </span>
+                      <span className="text-muted-foreground numeric-tabular">
+                        ₹{item.price * item.quantity}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
 
-                                        <p className="text-gray-300 text-sm">
-                                            {order._id}
-                                        </p>
-                                    </div>
-
-                                    <div className="text-right">
-                                        <h3 className="text-gold text-xl font-bold">
-                                            ₹{order.total}
-                                        </h3>
-
-                                        <p className="text-gray-300 text-sm">
-                                            {new Date(
-                                                order.createdAt
-                                            ).toLocaleString()}
-                                        </p>
-                                        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                                            <span className="inline-block px-2 py-0.5 rounded-full text-xs bg-gold/20 text-gold border border-gold/30">
-                                                {order.paymentStatus === "paid"
-                                                    ? "Paid"
-                                                    : order.paymentStatus === "test_paid"
-                                                    ? "Razorpay Test Mode — simulated payment verified"
-                                                    : order.paymentStatus === "test_refund_pending"
-                                                    ? "Test refund pending"
-                                                    : order.paymentStatus === "test_partially_refunded"
-                                                    ? "Test partially refunded"
-                                                    : order.paymentStatus === "test_refunded"
-                                                    ? "Test refund completed"
-                                                    : order.paymentStatus === "demo_unpaid"
-                                                    ? "Demo order — unpaid"
-                                                    : "Payment status unavailable"}
-                                            </span>
-                                            <Link
-                                                to={`/orders/${order._id}/track`}
-                                                className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-gold text-primary-foreground hover:opacity-90"
-                                            >
-                                                {order.status ? "Track Order" : "View Details"}
-                                            </Link>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <hr className="border-gray-700 mb-4" />
-
-                                <div className="space-y-2">
-                                    {order.items.map((item, index) => (
-                                        <div
-                                            key={item.id || index}
-                                            className="flex justify-between text-white"
-                                        >
-                                            <span>
-                                                {item.name} × {item.quantity}
-                                            </span>
-
-                                            <span>
-                                                ₹{item.price * item.quantity}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
+                <div className="border-t border-border/70 pt-4 flex flex-wrap items-center justify-end gap-2.5">
+                  {order.paymentId && (
+                    <Link
+                      to={`/payment/status/${order.paymentId}`}
+                      className="px-4 py-2 rounded-full border border-border text-xs font-medium text-foreground hover:bg-secondary transition-colors"
+                    >
+                      Payment Status
+                    </Link>
+                  )}
+                  <Link
+                    to={`/orders/${order._id}/track`}
+                    className="px-4 py-2 rounded-full bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity"
+                  >
+                    {order.status ? "Track Order" : "View Details"}
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </main>
+  );
 };
 
 export default MyOrders;

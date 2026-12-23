@@ -1,55 +1,80 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 25 30% 8%;
-    --foreground: 40 30% 90%;
+    /* Core surfaces (warm specialty espresso dark foundation) */
+    --background: 20 35% 9%;
+    --foreground: 38 45% 93%;
 
-    --card: 25 25% 12%;
-    --card-foreground: 40 30% 90%;
+    --card: 22 28% 13%;
+    --card-foreground: 38 45% 93%;
 
-    --popover: 25 30% 10%;
-    --popover-foreground: 40 30% 90%;
+    --popover: 20 32% 11%;
+    --popover-foreground: 38 45% 93%;
 
-    --primary: 43 56% 52%;
-    --primary-foreground: 25 50% 10%;
+    /* Brand primary & accent (caramel / burnished gold for AA contrast) */
+    --primary: 34 52% 56%;
+    --primary-foreground: 18 46% 10%;
 
-    --secondary: 30 15% 22%;
-    --secondary-foreground: 40 30% 90%;
+    --secondary: 26 22% 20%;
+    --secondary-foreground: 38 45% 93%;
 
-    --muted: 30 10% 18%;
-    --muted-foreground: 30 10% 55%;
+    --muted: 26 16% 18%;
+    --muted-foreground: 35 20% 68%;
 
-    --accent: 43 56% 52%;
-    --accent-foreground: 25 50% 10%;
+    --accent: 34 52% 56%;
+    --accent-foreground: 18 46% 10%;
 
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
+    /* Semantic feedback & status tokens (luminance-verified AA >= 4.5:1) */
+    --success: 142 48% 60%;
+    --success-foreground: 142 45% 10%;
+    --warning: 38 82% 56%;
+    --warning-foreground: 20 46% 10%;
+    --info: 205 70% 64%;
+    --info-foreground: 205 45% 10%;
 
-    --border: 30 15% 20%;
-    --input: 30 15% 20%;
-    --ring: 43 56% 52%;
+    --destructive: 0 82% 72%;
+    --destructive-foreground: 0 45% 10%;
 
-    --radius: 1rem;
+    --border: 26 18% 23%;
+    --input: 30 18% 46%;
+    --ring: 34 52% 56%;
 
-    --coffee-dark: 16 38% 13%;
-    --coffee-medium: 30 25% 29%;
-    --cream: 60 56% 91%;
-    --gold: 43 65% 52%;
-    --gold-light: 48 100% 50%;
+    --radius: 0.875rem;
 
-    --sidebar-background: 25 30% 8%;
-    --sidebar-foreground: 40 30% 90%;
-    --sidebar-primary: 43 56% 52%;
-    --sidebar-primary-foreground: 25 50% 10%;
-    --sidebar-accent: 30 15% 18%;
-    --sidebar-accent-foreground: 40 30% 90%;
-    --sidebar-border: 30 15% 20%;
-    --sidebar-ring: 43 56% 52%;
+    /* Sip & Soothe specialty coffee palette */
+    --espresso: 18 46% 12%;
+    --coffee-brown: 25 34% 33%;
+    --caramel: 27 49% 56%;
+    --warm-cream: 37 46% 95%;
+    --soft-beige: 33 43% 84%;
+    --sage: 120 11% 43%;
+
+    /* Legacy compatibility aliases */
+    --coffee-dark: 18 46% 12%;
+    --coffee-medium: 25 34% 33%;
+    --cream: 37 46% 92%;
+    --gold: 40 58% 55%;
+    --gold-light: 44 76% 64%;
+
+    /* Accessible chart series */
+    --chart-1: 34 52% 56%;
+    --chart-2: 120 18% 52%;
+    --chart-3: 205 56% 58%;
+    --chart-4: 25 38% 46%;
+    --chart-5: 38 82% 62%;
+
+    /* Sidebar tokens */
+    --sidebar-background: 20 35% 9%;
+    --sidebar-foreground: 38 45% 93%;
+    --sidebar-primary: 34 52% 56%;
+    --sidebar-primary-foreground: 18 46% 10%;
+    --sidebar-accent: 26 16% 18%;
+    --sidebar-accent-foreground: 38 45% 93%;
+    --sidebar-border: 26 18% 22%;
+    --sidebar-ring: 34 52% 56%;
   }
 }
 
@@ -58,13 +83,22 @@
     @apply border-border;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-background text-foreground font-sans;
-    font-family: 'Inter', sans-serif;
+    @apply bg-background text-foreground font-sans antialiased;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Playfair Display', serif;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
   }
 }
 
@@ -80,16 +114,25 @@
 
   .glass-dark {
     background: hsla(var(--coffee-dark), 0.92);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
   }
 
   .gold-border {
-    border: 1px solid hsla(var(--gold), 0.3);
+    border: 1px solid hsla(var(--gold), 0.28);
   }
 
   .gold-glow {
-    box-shadow: 0 4px 15px hsla(var(--gold), 0.4);
+    box-shadow: 0 4px 16px hsla(var(--gold), 0.28);
+  }
+
+  .surface-card {
+    @apply bg-card text-card-foreground border border-border rounded-2xl;
+    box-shadow: 0 6px 24px hsla(18, 46%, 4%, 0.24);
+  }
+
+  .numeric-tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -109,6 +152,19 @@
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(30px); }
+  from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

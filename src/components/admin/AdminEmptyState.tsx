@@ -7,8 +7,8 @@ interface AdminEmptyStateProps {
 }
 
 const AdminEmptyState = ({ title, description, action }: AdminEmptyStateProps) => (
-  <div className="bg-card border border-gold/15 rounded-2xl p-10 text-center space-y-2">
-    <p className="font-serif text-lg text-cream">{title}</p>
+  <div className="surface-card p-10 text-center space-y-2">
+    <p className="font-serif text-lg text-foreground">{title}</p>
     <p className="text-sm text-muted-foreground max-w-md mx-auto">{description}</p>
     {action && <div className="pt-2">{action}</div>}
   </div>

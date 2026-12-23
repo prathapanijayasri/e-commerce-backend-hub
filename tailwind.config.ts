@@ -55,11 +55,36 @@ export default {
         coffee: {
           dark: "hsl(var(--coffee-dark))",
           medium: "hsl(var(--coffee-medium))",
+          brown: "hsl(var(--coffee-brown))",
         },
+        espresso: "hsl(var(--espresso))",
+        caramel: "hsl(var(--caramel))",
+        "warm-cream": "hsl(var(--warm-cream))",
+        "soft-beige": "hsl(var(--soft-beige))",
+        sage: "hsl(var(--sage))",
         cream: "hsl(var(--cream))",
         gold: {
           DEFAULT: "hsl(var(--gold))",
           light: "hsl(var(--gold-light))",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          foreground: "hsl(var(--warning-foreground))",
+        },
+        info: {
+          DEFAULT: "hsl(var(--info))",
+          foreground: "hsl(var(--info-foreground))",
+        },
+        chart: {
+          "1": "hsl(var(--chart-1))",
+          "2": "hsl(var(--chart-2))",
+          "3": "hsl(var(--chart-3))",
+          "4": "hsl(var(--chart-4))",
+          "5": "hsl(var(--chart-5))",
         },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",

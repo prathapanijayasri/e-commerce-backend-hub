@@ -91,6 +91,7 @@ describe("Phase 9 — AI Business Analyst Frontend", () => {
 
     const suggestion = screen.getByRole("button", { name: /How is my coffee shop performing\?/i });
     fireEvent.click(suggestion);
+    fireEvent.click(screen.getByRole("button", { name: /ask/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Deterministic Fallback Summary/i)).toBeInTheDocument();
@@ -158,6 +159,7 @@ describe("Phase 9 — AI Business Analyst Frontend", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: /How is my coffee shop performing\?/i }));
+    fireEvent.click(screen.getByRole("button", { name: /ask/i }));
     expect(await screen.findByText(/Secret admin-1 report/i)).toBeInTheDocument();
 
     localStorage.setItem("sip_and_soothe_user_id", "admin-2");

@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, ShieldCheck } from 
 import { API_BASE_URL } from "@/config";
 import { usePaymentConfig, paymentApiFetch } from "@/hooks/usePayments";
 import { loadRazorpayCheckoutScript } from "@/lib/razorpayLoader";
+import { EmptyState, LoadingState, PageHeading } from "@/components/design-system/FeedbackStates";
 
 type CheckoutMethod = "demo" | "razorpay_test";
 type FlowState =
@@ -307,29 +308,41 @@ const Checkout = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-coffee flex items-center justify-center">
-        <p className="text-cream text-lg">Loading...</p>
-      </div>
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background flex items-center justify-center px-4 focus:outline-none">
+        <div className="max-w-md w-full">
+          <LoadingState label="Preparing checkout…" />
+        </div>
+      </main>
     );
   }
 
   if (orderPlaced) {
     return (
-      <div className="min-h-screen bg-gradient-coffee flex items-center justify-center px-4">
-        <div className="bg-card rounded-2xl p-10 shadow-2xl text-center max-w-md gold-border">
-          <CheckCircle2 className="w-20 h-20 text-gold mx-auto mb-4" />
-          <h2 className="font-serif text-3xl text-gold mb-2">Demo Order Confirmed!</h2>
-          <p className="text-muted-foreground mb-6">
-            Your demo order has been recorded with status <strong className="text-cream">demo (unpaid)</strong>. No real payment was charged.
+      <main id="main-content" tabIndex={-1} className="min-h-screen bg-background flex items-center justify-center px-4 focus:outline-none">
+        <div className="surface-card p-10 text-center max-w-md space-y-4">
+          <CheckCircle2 className="w-16 h-16 text-primary mx-auto" aria-hidden="true" />
+          <h1 className="font-serif text-3xl font-semibold text-foreground">Demo Order Confirmed!</h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Your demo order has been recorded with status <strong className="text-warm-cream">demo (unpaid)</strong>. No real payment was charged.
           </p>
-          <button
-            onClick={() => navigate("/")}
-            className="px-8 py-3 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold gold-glow hover:-translate-y-0.5 transition-all duration-300"
-          >
-            Back to Home
-          </button>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => navigate("/my-orders")}
+              className="px-6 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90"
+            >
+              View My Orders
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="px-6 py-2.5 rounded-full border border-border text-foreground text-sm font-medium hover:bg-secondary"
+            >
+              Back to Home
+            </button>
+          </div>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -347,148 +360,173 @@ const Checkout = () => {
     : null;
 
   return (
-    <div className="min-h-screen bg-gradient-coffee px-4 py-10">
-      <div className="max-w-2xl mx-auto">
-        <button onClick={() => navigate("/")} className="text-muted-foreground hover:text-gold flex items-center gap-2 mb-6 transition-colors">
-          <ArrowLeft size={18} /> Back to Menu
-        </button>
-
-        <h1 className="font-serif text-4xl text-gold mb-8 text-center">Checkout</h1>
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background px-4 py-10 md:py-14 focus:outline-none">
+      <div className="max-w-5xl mx-auto space-y-8">
+        <PageHeading
+          title="Checkout"
+          description="Review your beverages and confirm your demo order. No real money is charged."
+          action={
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border text-sm text-foreground hover:bg-secondary transition-colors"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              Back to Menu
+            </button>
+          }
+        />
 
         {items.length === 0 ? (
-          <div className="bg-card rounded-2xl p-8 text-center gold-border">
-            <p className="text-muted-foreground">Your cart is empty.</p>
-          </div>
+          <EmptyState
+            title="Your cart is empty"
+            description="Add a handcrafted drink from the menu before checking out."
+            action={
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className="px-6 py-2.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90"
+              >
+                Browse Menu
+              </button>
+            }
+          />
         ) : (
-          <div className="space-y-6">
-            <div className="bg-card rounded-2xl p-6 shadow-lg gold-border">
-              <h3 className="font-serif text-xl text-gold mb-4">Order Summary</h3>
-              <ul className="space-y-3 mb-4">
-                {items.map((item) => (
-                  <li key={item.id} className="flex justify-between text-cream">
-                    <span>{item.name} × {item.quantity}</span>
-                    <span className="text-gold font-semibold">₹{item.price * item.quantity}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="border-t border-gold/30 pt-3 flex justify-between text-xl font-bold">
-                <span className="text-cream">Total (INR)</span>
-                <span className="text-gold">₹{total}</span>
-              </div>
-            </div>
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="surface-card p-6 space-y-4">
+                <h2 className="font-serif text-xl font-semibold text-foreground">Payment Option</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Checkout payment options">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={method === "demo"}
+                    onClick={() => { setMethod("demo"); setFlowMessage(null); }}
+                    className={`p-4 rounded-xl border text-left transition-colors ${method === "demo" ? "border-primary bg-primary/10" : "border-border bg-secondary/40 hover:border-primary/40"}`}
+                  >
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <ShieldCheck size={16} className="text-primary" aria-hidden="true" /> Demo Checkout
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">Saves as demo_unpaid. Always available.</p>
+                  </button>
 
-            <div className="bg-card rounded-2xl p-6 shadow-lg gold-border space-y-4">
-              <h3 className="font-serif text-xl text-gold">Payment Option</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Checkout payment options">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={method === "demo"}
-                  onClick={() => { setMethod("demo"); setFlowMessage(null); }}
-                  className={`p-4 rounded-xl border text-left ${method === "demo" ? "border-gold bg-gold/10" : "border-border bg-secondary/40"}`}
-                >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-cream">
-                    <ShieldCheck size={16} className="text-gold" /> Demo Checkout
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Saves as demo_unpaid. Always available.</p>
-                </button>
-
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={method === "razorpay_test"}
-                  disabled={!razorpayEnabled}
-                  onClick={() => { setMethod("razorpay_test"); setFlowMessage(null); }}
-                  className={`p-4 rounded-xl border text-left disabled:opacity-50 disabled:cursor-not-allowed ${method === "razorpay_test" ? "border-gold bg-gold/10" : "border-border bg-secondary/40"}`}
-                >
-                  <div className="flex items-center gap-2 text-sm font-semibold text-cream">
-                    <CreditCard size={16} className="text-gold" /> Razorpay Test Payment
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {razorpayEnabled
-                      ? "Simulated payment only."
-                      : paymentConfig.data?.disabledReason || "Disabled in current server configuration."}
-                  </p>
-                </button>
-              </div>
-
-              {method === "razorpay_test" && razorpayEnabled ? (
-                <div className="rounded-xl bg-gold/10 border border-gold/35 p-4 text-center space-y-1">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-gold">
-                    Test Mode — simulated payment only. No real money will be charged.
-                  </p>
-                  <p className="text-xs text-muted-foreground">{inventoryNote}</p>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={method === "razorpay_test"}
+                    disabled={!razorpayEnabled}
+                    onClick={() => { setMethod("razorpay_test"); setFlowMessage(null); }}
+                    className={`p-4 rounded-xl border text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${method === "razorpay_test" ? "border-primary bg-primary/10" : "border-border bg-secondary/40 hover:border-primary/40"}`}
+                  >
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <CreditCard size={16} className="text-primary" aria-hidden="true" /> Razorpay Test Payment
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {razorpayEnabled
+                        ? "Simulated payment only."
+                        : paymentConfig.data?.disabledReason || "Disabled in current server configuration."}
+                    </p>
+                  </button>
                 </div>
-              ) : (
-                <div className="rounded-xl bg-secondary/50 border border-border p-4 text-center space-y-1">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-gold">Demo Mode · No Real Payment</p>
-                  <p className="text-xs text-muted-foreground">
-                    Saves as <span className="text-cream font-medium">demo_unpaid</span> and deducts only from demo inventory.
-                  </p>
-                  <p className="text-xs text-muted-foreground">{inventoryNote}</p>
+
+                {method === "razorpay_test" && razorpayEnabled ? (
+                  <div className="rounded-xl bg-primary/10 border border-primary/35 p-4 text-center space-y-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                      Test Mode — simulated payment only. No real money will be charged.
+                    </p>
+                    <p className="text-xs text-muted-foreground">{inventoryNote}</p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-secondary/50 border border-border p-4 text-center space-y-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">Demo Mode · No Real Payment</p>
+                    <p className="text-xs text-muted-foreground">
+                      Saves as <span className="text-foreground font-medium">demo_unpaid</span> and deducts only from demo inventory.
+                    </p>
+                    <p className="text-xs text-muted-foreground">{inventoryNote}</p>
+                  </div>
+                )}
+              </div>
+
+              {flowMessage && (
+                <div role="alert" className="bg-warning/10 border border-warning/35 rounded-xl px-4 py-3 text-sm text-warm-cream flex items-start gap-2">
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5 text-warning" aria-hidden="true" />
+                  <div className="space-y-2">
+                    <p>{flowMessage}</p>
+                    {activePaymentId && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/payment/status/${activePaymentId}`)}
+                        className="px-3 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold"
+                      >
+                        Check Payment Status
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {isSyncing && (
+                <div role="status" className="bg-primary/10 border border-primary/30 rounded-xl px-4 py-3 text-center text-sm text-primary">
+                  Syncing your cart… Please wait a moment before placing your order.
+                </div>
+              )}
+
+              {syncError && !isSyncing && (
+                <div role="alert" className="bg-destructive/15 border border-destructive/40 rounded-xl px-4 py-3 text-center text-sm text-destructive space-y-2">
+                  <p>{syncError}</p>
+                  <button type="button" onClick={() => void syncCartAfterLogin()} className="px-4 py-1.5 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
+                    Retry Cart Sync
+                  </button>
                 </div>
               )}
             </div>
 
-            {flowMessage && (
-              <div role="alert" className="bg-amber-500/10 border border-amber-400/35 rounded-xl px-4 py-3 text-sm text-amber-200 flex items-start gap-2">
-                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-400" />
-                <div className="space-y-2">
-                  <p>{flowMessage}</p>
-                  {activePaymentId && (
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/payment/status/${activePaymentId}`)}
-                      className="px-3 py-1 rounded-full bg-gold text-primary-foreground text-xs font-semibold"
-                    >
-                      Check Payment Status
-                    </button>
-                  )}
-                </div>
+            <aside className="lg:col-span-5 surface-card p-6 space-y-5 lg:sticky lg:top-8">
+              <h2 className="font-serif text-xl font-semibold text-foreground">Order Summary</h2>
+              <ul className="space-y-3 text-sm">
+                {items.map((item) => (
+                  <li key={item.id} className="flex justify-between text-foreground gap-3">
+                    <span>
+                      {item.name} × <span className="numeric-tabular">{item.quantity}</span>
+                    </span>
+                    <span className="text-warm-cream font-medium numeric-tabular shrink-0">
+                      ₹{item.price * item.quantity}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="border-t border-border pt-4 flex justify-between items-baseline">
+                <span className="text-base font-medium text-foreground">Total (INR)</span>
+                <span className="text-2xl font-semibold text-primary numeric-tabular">₹{total}</span>
               </div>
-            )}
 
-            {isSyncing && (
-              <div role="status" className="bg-gold/10 border border-gold/30 rounded-xl px-4 py-3 text-center text-sm text-gold">
-                Syncing your cart… Please wait a moment before placing your order.
-              </div>
-            )}
-
-            {syncError && !isSyncing && (
-              <div role="alert" className="bg-destructive/15 border border-destructive/40 rounded-xl px-4 py-3 text-center text-sm text-destructive space-y-2">
-                <p>{syncError}</p>
-                <button type="button" onClick={() => void syncCartAfterLogin()} className="px-4 py-1.5 rounded-full bg-gold text-primary-foreground text-xs font-semibold">
-                  Retry Cart Sync
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={method === "razorpay_test" && razorpayEnabled ? handleRazorpayTestPayment : handlePlaceOrder}
-              disabled={submitDisabled}
-              aria-describedby={disabledReason ? "checkout-disabled-reason" : undefined}
-              className="w-full py-4 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold text-lg gold-glow hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50"
-            >
-              {isSyncing
-                ? "Syncing Cart..."
-                : flowState === "creating_payment_order"
-                ? "Creating Test Payment..."
-                : flowState === "loading_gateway"
-                ? "Loading Razorpay..."
-                : flowState === "verifying_payment"
-                ? "Verifying Payment..."
-                : placing
-                ? "Placing Demo Order..."
-                : method === "razorpay_test" && razorpayEnabled
-                ? `Pay ₹${total} (Test Mode)`
-                : "Place Demo Order (No Payment)"}
-            </button>
-            {disabledReason && (
-              <p id="checkout-disabled-reason" role="status" className="text-center text-xs text-muted-foreground">
-                {disabledReason}
-              </p>
-            )}
+              <button
+                type="button"
+                onClick={method === "razorpay_test" && razorpayEnabled ? handleRazorpayTestPayment : handlePlaceOrder}
+                disabled={submitDisabled}
+                aria-describedby={disabledReason ? "checkout-disabled-reason" : undefined}
+                className="w-full py-3.5 rounded-full bg-primary text-primary-foreground font-semibold text-base gold-glow hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSyncing
+                  ? "Syncing Cart..."
+                  : flowState === "creating_payment_order"
+                  ? "Creating Test Payment..."
+                  : flowState === "loading_gateway"
+                  ? "Loading Razorpay..."
+                  : flowState === "verifying_payment"
+                  ? "Verifying Payment..."
+                  : placing
+                  ? "Placing Demo Order..."
+                  : method === "razorpay_test" && razorpayEnabled
+                  ? `Pay ₹${total} (Test Mode)`
+                  : "Place Demo Order (No Payment)"}
+              </button>
+              {disabledReason && (
+                <p id="checkout-disabled-reason" role="status" className="text-center text-xs text-muted-foreground">
+                  {disabledReason}
+                </p>
+              )}
+            </aside>
           </div>
         )}
       </div>
@@ -500,24 +538,24 @@ const Checkout = () => {
           aria-label="Isolated Mock Razorpay Checkout"
           className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center px-4"
         >
-          <div className="bg-card rounded-2xl p-6 max-w-md w-full gold-border shadow-2xl space-y-4 text-center">
-            <div className="inline-block px-3 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold text-[10px] font-semibold uppercase tracking-wider">
+          <div className="surface-card p-6 max-w-md w-full gold-border shadow-2xl space-y-4 text-center">
+            <div className="inline-block px-3 py-1 rounded-full bg-primary/15 border border-primary/40 text-primary text-[10px] font-semibold uppercase tracking-wider">
               Dev Mock Only — 0 External Razorpay Requests
             </div>
-            <h2 className="font-serif text-2xl text-gold">Simulated Razorpay Test Checkout</h2>
+            <h2 className="font-serif text-2xl text-foreground">Simulated Razorpay Test Checkout</h2>
             <p className="text-sm text-muted-foreground">
-              Amount: <strong className="text-cream">₹{mockAmount} INR</strong>
+              Amount: <strong className="text-warm-cream numeric-tabular">₹{mockAmount} INR</strong>
               {mockProviderOrderId ? ` · Order ${mockProviderOrderId}` : ""}
             </p>
             <p className="text-xs text-muted-foreground">
-              Success and Pending send a real HMAC-signed payload to <code className="text-gold">/api/payments/verify</code>.
+              Success and Pending send a real HMAC-signed payload to <code className="text-primary">/api/payments/verify</code>.
             </p>
             <div className="grid grid-cols-1 gap-2 pt-2">
               <button
                 type="button"
                 disabled={mockBusy}
                 onClick={() => void handleMockOutcome("success")}
-                className="w-full py-2.5 rounded-full bg-gradient-to-r from-gold to-gold-light text-primary-foreground font-semibold text-sm disabled:opacity-50"
+                className="w-full py-2.5 rounded-full bg-primary text-primary-foreground font-semibold text-sm disabled:opacity-50"
               >
                 Simulate Success (Captured)
               </button>
@@ -525,7 +563,7 @@ const Checkout = () => {
                 type="button"
                 disabled={mockBusy}
                 onClick={() => void handleMockOutcome("pending")}
-                className="w-full py-2.5 rounded-full bg-secondary border border-gold/30 text-cream font-medium text-sm disabled:opacity-50"
+                className="w-full py-2.5 rounded-full bg-secondary border border-primary/30 text-foreground font-medium text-sm disabled:opacity-50"
               >
                 Simulate Pending (Authorized)
               </button>
@@ -541,7 +579,7 @@ const Checkout = () => {
                 type="button"
                 disabled={mockBusy}
                 onClick={() => void handleMockOutcome("dismiss")}
-                className="w-full py-2 rounded-full text-muted-foreground hover:text-cream text-xs"
+                className="w-full py-2 rounded-full text-muted-foreground hover:text-foreground text-xs"
               >
                 Dismiss Checkout
               </button>
@@ -549,7 +587,7 @@ const Checkout = () => {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };
 

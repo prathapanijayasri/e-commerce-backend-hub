@@ -14,24 +14,24 @@ const VoiceAssistant = ({ products = [] }: VoiceAssistantProps) => {
   const voice = useVoiceConversation(products);
 
   return (
-    <div className="bg-card rounded-2xl p-5 sm:p-6 shadow-lg gold-border space-y-4">
+    <div className="surface-card p-5 sm:p-6 space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div className="text-left">
-          <h3 className="font-serif text-xl text-gold flex items-center gap-2">
-            <Sparkles size={18} /> Voice Barista
+          <h3 className="font-serif text-xl font-semibold text-primary flex items-center gap-2">
+            <Sparkles size={18} aria-hidden="true" /> Voice Barista
           </h3>
           <p className="text-muted-foreground text-xs mt-0.5">
-            Try: <span className="text-cream italic">"Two cappuccinos and one espresso"</span>
+            Try: <span className="text-warm-cream italic">&ldquo;Two cappuccinos and one espresso&rdquo;</span>
           </p>
         </div>
         <button
           type="button"
           onClick={voice.resetConversation}
           aria-label="Reset voice conversation"
-          className="p-1.5 rounded-lg text-muted-foreground hover:text-cream hover:bg-secondary transition-colors"
+          className="p-1.5 rounded-lg text-muted-foreground hover:text-warm-cream hover:bg-secondary transition-colors"
           title="Reset conversation"
         >
-          <RotateCcw size={15} />
+          <RotateCcw size={15} aria-hidden="true" />
         </button>
       </div>
 

@@ -42,22 +42,22 @@ const OrderTrackingTimeline = ({ status, history }: OrderTrackingTimelineProps) 
               key={stage.key}
               className={`flex items-start gap-3 p-3 rounded-xl border transition-colors motion-reduce:transition-none ${
                 isCurrent
-                  ? "bg-gold/15 border-gold/50 text-cream"
+                  ? "bg-primary/15 border-primary/50 text-foreground"
                   : isCompleted || reachedBeforeCancel
-                  ? "bg-emerald-500/10 border-emerald-400/30 text-cream"
+                  ? "bg-success/10 border-success/35 text-foreground"
                   : "bg-secondary/40 border-border text-muted-foreground"
               }`}
             >
               <div
                 className={`mt-0.5 shrink-0 ${
                   isCurrent
-                    ? "text-gold"
+                    ? "text-primary"
                     : isCompleted || reachedBeforeCancel
-                    ? "text-emerald-400"
-                    : "text-muted-foreground/60"
+                    ? "text-success"
+                    : "text-muted-foreground/70"
                 }`}
               >
-                {isCompleted || isCurrent || reachedBeforeCancel ? <Icon size={18} /> : <Clock size={18} />}
+                {isCompleted || isCurrent || reachedBeforeCancel ? <Icon size={18} aria-hidden="true" /> : <Clock size={18} aria-hidden="true" />}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium">{stage.label}</p>
@@ -66,13 +66,15 @@ const OrderTrackingTimeline = ({ status, history }: OrderTrackingTimelineProps) 
                     ? new Date(ts).toLocaleString()
                     : isCurrent
                     ? "In progress"
+                    : isCompleted
+                    ? "Completed — time unavailable"
                     : isCancelled
                     ? "Not reached"
                     : "Pending"}
                 </p>
               </div>
               {isCurrent && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold text-primary-foreground">
+                <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary text-primary-foreground">
                   Current
                 </span>
               )}

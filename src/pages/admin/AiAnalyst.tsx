@@ -49,6 +49,7 @@ const AiAnalyst = () => {
   const [exporting, setExporting] = useState(false);
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const dashboardRange = preset === "today" ? "today" : preset === "last_7d" ? "7d" : "30d";
   const accountKey = getAdminAccountKey();
@@ -118,11 +119,11 @@ const AiAnalyst = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl text-gold flex items-center gap-2.5">
-            <Bot className="text-gold" size={28} /> AI Business Analyst
+          <h1 className="font-serif text-3xl text-foreground flex items-center gap-2.5">
+            <Bot className="text-primary" size={28} aria-hidden="true" /> AI Business Analyst
           </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Admin-only, strictly read-only analytics assistant grounded in MongoDB aggregations (Asia/Kolkata). Demo order value is never treated as real revenue.
+          <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
+            Explore your business performance through privacy-aware, read-only analytics grounded in MongoDB aggregations (Asia/Kolkata). Demo order value and simulated payments are never treated as real revenue.
           </p>
         </div>
 
@@ -131,7 +132,7 @@ const AiAnalyst = () => {
             aria-label="Select date range"
             value={preset}
             onChange={(e) => setPreset(e.target.value as AnalystDatePreset)}
-            className="px-3 py-2 rounded-xl bg-card border border-gold/25 text-xs text-cream"
+            className="px-3 py-2 rounded-xl bg-card border border-border text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <option value="today">Today</option>
             <option value="yesterday">Yesterday</option>
@@ -147,7 +148,7 @@ const AiAnalyst = () => {
             aria-label="Select CSV report type"
             value={exportType}
             onChange={(e) => setExportType(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-card border border-border text-xs text-cream"
+            className="px-3 py-2 rounded-xl bg-card border border-border text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {EXPORT_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
@@ -160,37 +161,45 @@ const AiAnalyst = () => {
             type="button"
             onClick={() => void handleExport()}
             disabled={exporting}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary border border-gold/30 text-xs font-medium text-cream hover:border-gold/60 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary border border-border text-xs font-medium text-foreground hover:border-primary/50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Download size={14} /> {exporting ? "Exporting…" : "Export CSV"}
+            <Download size={14} aria-hidden="true" /> {exporting ? "Exporting…" : "Export CSV"}
           </button>
         </div>
       </div>
 
       {/* Business Snapshot */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card border border-gold/15 rounded-2xl p-4">
+        <div className="surface-card p-4">
           <p className="text-xs text-muted-foreground">Total Orders</p>
-          <p className="text-2xl font-bold text-cream mt-1">{snap?.totalOrders ?? 0}</p>
+          <p className="text-2xl font-serif font-semibold text-foreground numeric-tabular mt-1">
+            {snap?.totalOrders ?? 0}
+          </p>
         </div>
-        <div className="bg-card border border-gold/15 rounded-2xl p-4">
+        <div className="surface-card p-4">
           <p className="text-xs text-muted-foreground">Demo Orders</p>
-          <p className="text-2xl font-bold text-gold mt-1">{snap?.demoOrders ?? 0}</p>
+          <p className="text-2xl font-serif font-semibold text-primary numeric-tabular mt-1">
+            {snap?.demoOrders ?? 0}
+          </p>
         </div>
-        <div className="bg-card border border-gold/15 rounded-2xl p-4">
+        <div className="surface-card p-4">
           <p className="text-xs text-muted-foreground">Demo Order Value (NOT Revenue)</p>
-          <p className="text-2xl font-bold text-cream mt-1">₹{snap?.demoOrderValue ?? 0}</p>
+          <p className="text-2xl font-serif font-semibold text-warning numeric-tabular mt-1">
+            ₹{snap?.demoOrderValue ?? 0}
+          </p>
         </div>
-        <div className="bg-card border border-gold/15 rounded-2xl p-4">
+        <div className="surface-card p-4">
           <p className="text-xs text-muted-foreground">Low Demo Stock</p>
-          <p className="text-2xl font-bold text-gold mt-1">{snap?.lowStockProducts ?? 0}</p>
+          <p className="text-2xl font-serif font-semibold text-foreground numeric-tabular mt-1">
+            {snap?.lowStockProducts ?? 0}
+          </p>
         </div>
       </div>
 
-      {/* Suggested Questions */}
+      {/* Suggested Questions (populate composer only — never auto-invoke Gemini) */}
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <Sparkles size={13} className="text-gold" /> Suggested Questions
+          <Sparkles size={13} className="text-primary" aria-hidden="true" /> Suggested Questions (click to fill prompt)
         </p>
         <div className="flex flex-wrap gap-2">
           {SUGGESTED_QUESTIONS.map((q) => (
@@ -198,8 +207,11 @@ const AiAnalyst = () => {
               key={q}
               type="button"
               disabled={chatMutation.isPending}
-              onClick={() => void handleSubmit(q)}
-              className="px-3 py-1.5 rounded-full bg-card border border-gold/20 text-xs text-cream hover:border-gold/60 hover:bg-gold/10 transition-colors disabled:opacity-50"
+              onClick={() => {
+                setInput(q);
+                inputRef.current?.focus();
+              }}
+              className="px-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground hover:border-primary/60 hover:bg-primary/10 transition-colors motion-reduce:transition-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {q}
             </button>
@@ -216,41 +228,45 @@ const AiAnalyst = () => {
         className="flex gap-2"
       >
         <input
+          ref={inputRef}
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about orders, top products, demo stock, peak hours, or period comparisons…"
           aria-label="Ask AI Business Analyst"
           maxLength={600}
-          className="flex-1 px-4 py-3 rounded-xl bg-card border border-gold/25 text-sm text-cream focus:outline-none focus:border-gold"
+          className="flex-1 px-4 py-3 rounded-xl bg-card border border-border text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <button
           type="submit"
           disabled={chatMutation.isPending || !input.trim()}
-          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gold text-primary-foreground text-sm font-semibold disabled:opacity-50"
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Send size={15} /> {chatMutation.isPending ? "Analyzing…" : "Ask"}
+          <Send size={15} aria-hidden="true" /> {chatMutation.isPending ? "Analyzing…" : "Ask"}
         </button>
       </form>
 
       {/* Conversation Area */}
       {entries.length === 0 ? (
-        <div className="bg-card border border-gold/15 rounded-2xl p-8 text-center text-sm text-muted-foreground">
-          Select a suggested question or ask anything about Sip &amp; Soothe&apos;s recorded data. All numbers are backed by validated MongoDB aggregations.
+        <div className="surface-card p-8 text-center space-y-2">
+          <p className="font-serif text-lg text-foreground">Ready for read-only business analysis</p>
+          <p className="text-sm text-muted-foreground max-w-xl mx-auto">
+            Select a suggested question to populate the prompt box, then press Ask. All figures come from validated MongoDB aggregations with small-cohort customer privacy suppression applied.
+          </p>
         </div>
       ) : (
         <div className="space-y-4">
           {entries.map((entry) => (
-            <div key={entry.id} className="bg-card border border-gold/20 rounded-2xl p-5 space-y-4">
-              <div className="text-sm font-medium text-gold">Q: {entry.question}</div>
+            <div key={entry.id} className="surface-card border-primary/25 p-5 space-y-4">
+              <div className="text-sm font-medium text-primary">Q: {entry.question}</div>
 
               {entry.response.fallbackUsed && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px]">
-                  <AlertTriangle size={12} /> Deterministic Fallback Summary
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-warning/15 border border-warning/30 text-warning text-[11px]">
+                  <AlertTriangle size={12} aria-hidden="true" /> Deterministic Fallback Summary
                 </div>
               )}
 
-              <p className="text-sm text-cream whitespace-pre-line leading-relaxed">
+              <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">
                 {entry.response.answer}
               </p>
 
@@ -278,10 +294,14 @@ const AiAnalyst = () => {
           {latest.metrics.length > 0 && (
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
               {latest.metrics.map((m) => (
-                <div key={`${m.id}-${m.evidenceId}`} className="bg-card border border-border rounded-xl p-3">
+                <div key={`${m.id}-${m.evidenceId}`} className="surface-card p-3">
                   <p className="text-[11px] text-muted-foreground">{m.label}</p>
-                  <p className="text-lg font-bold text-gold mt-0.5">
-                    {m.value === null ? "N/A" : m.unit === "INR" ? `₹${m.value}` : `${m.value}`}
+                  <p className="text-lg font-serif font-semibold text-primary numeric-tabular mt-0.5">
+                    {m.value === null
+                      ? "Unavailable"
+                      : m.unit === "INR"
+                      ? `₹${m.value}`
+                      : `${m.value}`}
                   </p>
                   <p className="text-[10px] font-mono text-muted-foreground/80">{m.evidenceId}</p>
                 </div>
@@ -298,14 +318,14 @@ const AiAnalyst = () => {
           )}
 
           {latest.recommendations.length > 0 && (
-            <div className="bg-card border border-gold/15 rounded-2xl p-5 space-y-3">
-              <h3 className="font-serif text-lg text-gold">Advisory Recommendations</h3>
+            <div className="surface-card p-5 space-y-3">
+              <h3 className="font-serif text-lg text-foreground">Advisory Recommendations</h3>
               <div className="space-y-2.5">
                 {latest.recommendations.map((rec, idx) => (
                   <div key={idx} className="bg-secondary/50 border border-border rounded-xl p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-cream">{rec.title}</span>
-                      <span className="uppercase text-[10px] px-2 py-0.5 rounded-full bg-gold/15 text-gold border border-gold/30">
+                      <span className="font-semibold text-foreground">{rec.title}</span>
+                      <span className="uppercase text-[10px] px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 shrink-0">
                         {rec.priority} · {rec.evidenceId}
                       </span>
                     </div>

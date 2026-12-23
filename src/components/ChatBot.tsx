@@ -73,9 +73,22 @@ const ChatBot = () => {
     );
     const [consumedConfirmations, setConsumedConfirmations] = useState<Record<string, boolean>>({});
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const openerRef = useRef<HTMLButtonElement>(null);
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { addItem, refreshCart } = useCart();
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setIsOpen(false);
+                window.setTimeout(() => openerRef.current?.focus(), 0);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -169,7 +182,13 @@ const ChatBot = () => {
             }
 
             if (!res.ok) {
-                throw new Error(data.message || data.reply || "Something went wrong");
+                throw new Error(
+                    data.message ||
+                        data.reply ||
+                        (res.status === 503
+                            ? "The AI Barista is temporarily unavailable in this environment."
+                            : `Unable to reach AI Barista (HTTP ${res.status}).`)
+                );
             }
 
             await handleAgentResponse(data, textToSend);
@@ -180,7 +199,10 @@ const ChatBot = () => {
                 ...prev,
                 {
                     role: "assistant",
-                    content: "Sorry, I'm having a little trouble. Please try again in a moment! ☕",
+                    content:
+                        errorMessage && errorMessage !== "Failed to fetch"
+                            ? `${errorMessage} ☕`
+                            : "Sorry, I'm having a little trouble connecting. Please try again in a moment! ☕",
                     isError: true,
                     retryPrompt: textToSend,
                 },
@@ -263,29 +285,31 @@ const ChatBot = () => {
             {/* Chat Window */}
             {isOpen && (
                 <div
-                    className="w-[calc(100vw-2rem)] sm:w-96 rounded-2xl overflow-hidden shadow-2xl gold-border flex flex-col"
-                    style={{ height: 520, background: "var(--card, #1a1208)" }}
+                    className="w-[calc(100vw-2rem)] sm:w-96 h-[520px] max-h-[calc(100vh-7rem)] bg-card rounded-2xl overflow-hidden shadow-2xl border border-border flex flex-col"
                     role="dialog"
                     aria-label="Sip & Soothe AI Barista"
                 >
                     {/* Header */}
-                    <div
-                        className="flex items-center justify-between px-4 py-3 border-b border-gold/30"
-                        style={{ background: "linear-gradient(135deg, #6f4e37, #3d1f0a)" }}
-                    >
-                        <div className="flex items-center gap-2">
-                            <span className="text-2xl">☕</span>
+                    <div className="flex items-center justify-between px-4 py-3 bg-espresso border-b border-border">
+                        <div className="flex items-center gap-2.5">
+                            <span className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
+                                <Coffee size={16} aria-hidden="true" />
+                            </span>
                             <div>
-                                <p className="text-cream font-serif font-semibold text-sm leading-none">Sip & Soothe</p>
-                                <p className="text-gold text-xs mt-0.5">Agentic AI Barista</p>
+                                <p className="text-warm-cream font-serif font-semibold text-sm leading-none">Sip &amp; Soothe</p>
+                                <p className="text-primary text-xs mt-0.5">AI Barista · Menu &amp; Cart Guide</p>
                             </div>
                         </div>
                         <button
-                            onClick={() => setIsOpen(false)}
+                            type="button"
+                            onClick={() => {
+                                setIsOpen(false);
+                                window.setTimeout(() => openerRef.current?.focus(), 0);
+                            }}
                             aria-label="Close coffee assistant"
-                            className="w-7 h-7 rounded-full bg-gold/20 flex items-center justify-center text-cream hover:bg-gold/40 transition-colors"
+                            className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-warm-cream hover:bg-primary hover:text-primary-foreground transition-colors"
                         >
-                            <X size={14} />
+                            <X size={15} aria-hidden="true" />
                         </button>
                     </div>
 
@@ -422,23 +446,28 @@ const ChatBot = () => {
                     </div>
 
                     {/* Input */}
-                    <div className="flex items-center gap-2 px-3 py-3 border-t border-gold/20">
+                    <div className="flex items-center gap-2 px-3 py-3 border-t border-border bg-card">
                         <input
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && void sendMessage()}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                    void sendMessage();
+                                }
+                            }}
                             placeholder="Ask for a drink or manage your cart..."
                             disabled={loading}
                             aria-label="Message AI Barista"
-                            className="flex-1 bg-secondary text-cream placeholder:text-muted-foreground text-sm px-3 py-2 rounded-full border border-gold/20 outline-none focus:border-gold/50 transition-colors disabled:opacity-50"
+                            className="flex-1 bg-secondary text-foreground placeholder:text-muted-foreground text-sm px-3.5 py-2 rounded-full border border-border outline-none focus:border-primary/60 transition-colors disabled:opacity-50"
                         />
                         <button
+                            type="button"
                             onClick={() => void sendMessage()}
                             disabled={loading || !input.trim()}
                             aria-label="Send message"
-                            className="w-9 h-9 rounded-full bg-gradient-to-r from-gold to-gold/80 flex items-center justify-center text-primary-foreground hover:scale-105 transition-transform disabled:opacity-40 disabled:scale-100 flex-shrink-0"
+                            className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40 flex-shrink-0"
                         >
-                            <Send size={15} />
+                            <Send size={15} aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -446,8 +475,11 @@ const ChatBot = () => {
 
             {/* Toggle Button */}
             <button
+                ref={openerRef}
+                type="button"
                 onClick={() => setIsOpen((o) => !o)}
-                className="w-14 h-14 rounded-full bg-gradient-to-br from-gold to-gold/70 flex items-center justify-center text-primary-foreground shadow-lg hover:scale-110 transition-all duration-300 gold-glow relative"
+                aria-expanded={isOpen}
+                className="w-14 h-14 rounded-full bg-primary flex items-center justify-center text-primary-foreground shadow-lg hover:opacity-95 transition-opacity gold-glow relative"
                 aria-label="Open coffee assistant"
             >
                 {isOpen ? <X size={22} /> : <Coffee size={22} />}
