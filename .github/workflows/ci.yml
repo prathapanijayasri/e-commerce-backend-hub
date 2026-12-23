@@ -1,0 +1,117 @@
+name: Sip & Soothe CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Test, Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      RAZORPAY_ENABLED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Run backend tests (isolated MongoMemoryReplSet)
+        run: npm --prefix backend test
+
+      - name: Run frontend tests (single run)
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npx tsc -p tsconfig.app.json --noEmit
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Verify production bundle excludes dev-only artifacts
+        run: |
+          if grep -rn "__design-system\|DesignSystemPreview\|mock-razorpay/simulate\|Simulated AI\|Simulated Analyst\|analystAiClient" dist/; then
+            echo "ERROR: Development-only artifact found in dist/"
+            exit 1
+          fi
+          echo "OK: Zero dev-only artifacts found in dist/"
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f /tmp/gitleaks /tmp/gitleaks.tar.gz
+
+      - name: Run Gitleaks history scan (redacted)
+        run: gitleaks git . --redact=100
+
+  dependency-audit:
+    name: Dependency Security Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Audit backend production dependencies
+        run: npm --prefix backend audit --omit=dev --audit-level=low
+
+      - name: Audit backend full dependencies
+        if: always()
+        run: npm --prefix backend audit --audit-level=low
+
+      - name: Audit frontend production dependencies
+        if: always()
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Audit frontend full dependencies
+        if: always()
+        run: npm audit --audit-level=low
